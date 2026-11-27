@@ -7,7 +7,8 @@ import '../../../global/app_bottom_nav.dart';
 import '../../../global/global.dart';
 import '../../../global/rider_avatar.dart';
 import '../../../global/update_profile_dialog.dart';
-import '../../../utils/colors.dart';
+import '../../../global/support_dialog.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../utils/text_style_util.dart';
 import '../controller/rider_dashboard_controller.dart';
 
@@ -30,8 +31,6 @@ class AccountScreen extends GetView<RiderDashboardController> {
             top: false,
             child: Column(
               children: [
-                // Header extends up behind the status bar (SafeArea top: false)
-                // so the status bar strip is navy on edge-to-edge Android.
                 Container(
                   width: double.infinity,
                   padding: EdgeInsets.fromLTRB(
@@ -72,7 +71,7 @@ class AccountScreen extends GetView<RiderDashboardController> {
                           icon: Icons.support_agent_outlined,
                           iconColor: AppColors.greenLight,
                           label: "Support",
-                          onTap: () {},
+                          onTap: showSupportDialog,
                         ),
                         SizedBox(height: 14.h),
                         _menuRow(

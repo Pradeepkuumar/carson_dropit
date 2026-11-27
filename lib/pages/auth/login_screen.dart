@@ -1,12 +1,11 @@
 import 'package:carson_zyppy/global/consts.dart';
 import 'package:carson_zyppy/global/global.dart';
 import 'package:carson_zyppy/pages/auth/auth_controller.dart';
-import 'package:carson_zyppy/utils/colors.dart';
+import 'package:carson_zyppy/core/theme/app_colors.dart';
 import 'package:carson_zyppy/utils/utils.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-
 import '../../app_pages/app_pages.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -21,20 +20,19 @@ class _LoginScreenState extends State<LoginScreen> {
   bool obscurePassword = true;
 
   Future<void> _onLoginTap() async {
-    if (controller.feCode.value.text.isNotEmpty &&
-        controller.password.value.text.isNotEmpty) {
-      if (controller.isTokenLoaded.value) {
-        bool isLoggedIn = await controller.login();
-        if (isLoggedIn) {
-          Get.offAllNamed(Routes.riderDashBord);
-        } else {
-          Get.snackbar('Login Failed', 'Invalid credentials');
-        }
-      } else {
-        controller.getFireBaseToken();
-      }
-    } else {
-      utils.errorDialog("Please Enter Credentials");
+    if (controller.feCode.text.trim().isEmpty) {
+      utils.errorDialog("Please enter FE Code");
+      return;
+    }
+
+    if (controller.password.text.trim().isEmpty) {
+      utils.errorDialog("Please enter Password");
+      return;
+    }
+
+    final isLoggedIn = await controller.login();
+    if (isLoggedIn) {
+      Get.offAllNamed(Routes.riderDashBord);
     }
   }
 
@@ -63,10 +61,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           SizedBox(
                             height: 110,
                             width: 200,
-                            child: Image.asset(
-                              appLogo,
-                              fit: BoxFit.contain,
-                            ),
+                            child: Image.asset(appLogo, fit: BoxFit.contain),
                           ),
                           const SizedBox(height: 30),
                           Container(
@@ -80,16 +75,18 @@ class _LoginScreenState extends State<LoginScreen> {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 utils.tvCustom(
-                                    "Driver Login", Colors.white, 26),
+                                  "Driver Login",
+                                  Colors.white,
+                                  26,
+                                ),
                                 const SizedBox(height: 6),
                                 Align(
-                                  alignment:Alignment.center,
+                                  alignment: Alignment.center,
                                   child: utils.tvMedium(
                                     "Sign in to start your shift",
                                     color: Colors.white.withOpacity(0.65),
                                     size: 13,
                                   ),
-
                                 ),
 
                                 const SizedBox(height: 28),
@@ -124,19 +121,22 @@ class _LoginScreenState extends State<LoginScreen> {
                                   ),
                                 ),
                                 const SizedBox(height: 10),
-                                Align(
-                                  alignment: Alignment.centerRight,
-                                  child: InkWell(
-                                    onTap: () {
-                                      utils.errorSnackBar(
-                                        "Forgot password?",
-                                        "Please contact your admin to reset your password.",
-                                      );
-                                    },
-                                    child: utils.tvCustom("Forgot password?",
-                                        AppColors.primaryThemeColor, 12.5),
-                                  ),
-                                ),
+                                // Align(
+                                //   alignment: Alignment.centerRight,
+                                //   child: InkWell(
+                                //     onTap: () {
+                                //       utils.errorSnackBar(
+                                //         "Forgot password?",
+                                //         "Please contact your admin to reset your password.",
+                                //       );
+                                //     },
+                                //     child: utils.tvCustom(
+                                //       "Forgot password?",
+                                //       AppColors.primaryThemeColor,
+                                //       12.5,
+                                //     ),
+                                //   ),
+                                // ),
                                 const SizedBox(height: 20),
                                 InkWell(
                                   borderRadius: BorderRadius.circular(14),
@@ -155,7 +155,10 @@ class _LoginScreenState extends State<LoginScreen> {
                                           MainAxisAlignment.center,
                                       children: [
                                         utils.tvCustom(
-                                            "Log In", Colors.white, 16),
+                                          "Log In",
+                                          Colors.white,
+                                          16,
+                                        ),
                                         const SizedBox(width: 8),
                                         const Icon(
                                           Icons.arrow_forward,
@@ -200,8 +203,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                           const SizedBox(height: 20),
                           Padding(
-                            padding:
-                                const EdgeInsets.symmetric(horizontal: 24),
+                            padding: const EdgeInsets.symmetric(horizontal: 24),
                             child: utils.tvCustom(
                               "Secure access for authorised delivery personnel",
                               Colors.white.withOpacity(0.45),
@@ -272,4 +274,3 @@ class _LoginField extends StatelessWidget {
     );
   }
 }
-

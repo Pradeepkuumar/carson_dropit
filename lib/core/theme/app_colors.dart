@@ -38,4 +38,5 @@ class AppColors {
   // Brighter amber for warnings on the dark Sign In card (location not
   // found), where `amber` above is too dim to read.
   static const Color amberBright = Color(0xFFF7A102);
+  static const Color whatsAppGreen = Color(0xFF0BA30B);
 }

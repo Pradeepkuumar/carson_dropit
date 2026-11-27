@@ -1,8 +1,9 @@
+import 'dart:async';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:carson_zyppy/global/global.dart';
 import 'package:carson_zyppy/pages/dashboard/controller/rider_dashboard_controller.dart';
 import 'package:carson_zyppy/pages/my_orders/orders/models/orders_model.dart';
-import 'package:carson_zyppy/utils/colors.dart';
+import 'package:carson_zyppy/core/theme/app_colors.dart';
 import 'package:carson_zyppy/utils/utils.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -13,11 +14,9 @@ import '../../../app_pages/app_pages.dart';
 import '../../../global/app_bar.dart';
 import '../../../global/consts.dart';
 import '../../../global/order_card_widget.dart';
-import '../../../global/update_profile_dialog.dart';
 import '../../../global/value_window_strip.dart';
 
-const Color _amberOFD = Color(0xFFA67C00);
-const Color _whatsAppGreen = Color(0xFF0BA30B);
+
 
 class RiderDashboard extends StatefulWidget {
   const RiderDashboard({super.key});
@@ -28,29 +27,36 @@ class RiderDashboard extends StatefulWidget {
 
 class _RiderDashboardState extends State<RiderDashboard>
     with WidgetsBindingObserver {
-  final RiderDashboardController controller = Get.put(
-    RiderDashboardController(),
-  );
+  final RiderDashboardController controller = Get.put(RiderDashboardController(),);
 
   var selectedNavIndex = 0.obs;
-
-  // "New Requests" mobile carousel - one full-width order card per page,
-  // with a dot indicator below tracking the swiped-to page.
   final PageController _newRequestsPageController = PageController();
   final _newRequestsPage = 0.obs;
-  // Measured natural height of each carousel page, keyed by index, so the
-  // page viewport can size to the actual card instead of a fixed height.
   final Map<int, double> _newRequestsCardHeights = {};
   final _newRequestsCarouselHeight = RxnDouble();
+  Timer? _availableOrdersRefreshTimer;
 
   @override
   void initState() {
     WidgetsBinding.instance.addObserver(this);
     super.initState();
+    _availableOrdersRefreshTimer = Timer.periodic(const Duration(seconds: 30), (
+        _,
+        ) {
+      if (!mounted ||
+          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+          !controller.isAttendanceMarked.value ||
+          (controller.dashboardRouteName != null &&
+              Get.currentRoute != controller.dashboardRouteName)) {
+        return;
+      }
+      controller.fetchAvailableOrders(source: 'auto');
+    });
   }
 
   @override
   void dispose() {
+    _availableOrdersRefreshTimer?.cancel();
     _newRequestsPageController.dispose();
     super.dispose();
   }
@@ -65,8 +71,6 @@ class _RiderDashboardState extends State<RiderDashboard>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       controller.checkForUpdate();
-      // A cancel push received in the background never reaches the
-      // notification workers - re-sync and show any cancelled order.
       controller.onAppResumed();
     }
     super.didChangeAppLifecycleState(state);
@@ -77,9 +81,7 @@ class _RiderDashboardState extends State<RiderDashboard>
     return Scaffold(
       appBar: const MyAppBar(title: ""),
       bottomNavigationBar: Obx(
-        () => controller.isAttendanceMarked.value
-            ? _buildBottomNav(context)
-            : const SizedBox.shrink(),
+            () => controller.isAttendanceMarked.value ? _buildBottomNav(context) : const SizedBox.shrink(),
       ),
       body: SafeArea(
         child: Stack(
@@ -114,14 +116,12 @@ class _RiderDashboardState extends State<RiderDashboard>
               return Visibility(
                 visible: controller.isAttendanceMarked.value,
                 child: Container(
-                  color: controller.isDarkMode.value
-                      ? AppColors.black
-                      : AppColors.greyColor1,
+                  color: controller.isDarkMode.value ? AppColors.black : AppColors.greyColor1,
                   child: Stack(
                     children: [
                       RefreshIndicator(
                         onRefresh: () async {
-                         // controller.driverCheckAttendance();
+                          // controller.driverCheckAttendance();
                           await controller.getDashBoardData();
                           // await controller.getC2CCDashBoardData();
                           //await controller.getWhatsAppDashBoardData();
@@ -143,7 +143,7 @@ class _RiderDashboardState extends State<RiderDashboard>
                                   child: Column(
                                     children: [
                                       _buildStatsCard(context),
-                                     // const SizedBox(height: 18),
+                                      // const SizedBox(height: 18),
                                       //_buildQuickActions(context),
                                       const SizedBox(height: 10),
                                       _buildNewRequests(context),
@@ -158,7 +158,7 @@ class _RiderDashboardState extends State<RiderDashboard>
                           ),
                         ),
                       ),
-                      _buildProfileMenuOverlay(context),
+
                     ],
                   ),
                 ),
@@ -168,201 +168,199 @@ class _RiderDashboardState extends State<RiderDashboard>
               final isTablet = !context.isPhone;
               return !controller.isAttendanceLoaded.value
                   ? Align(
-                      alignment: const Alignment(0, 0.12),
-                      child: utils.iosProgressIndicator(
-                        AppColors.white,
-                        "Fetching Data...",
-                      ),
-                    )
+                alignment: const Alignment(0, 0.12),
+                child: utils.iosProgressIndicator(
+                  AppColors.white,
+                  "Fetching Data...",
+                ),
+              )
                   : Visibility(
-                      visible: !controller.isAttendanceMarked.value,
-                      child: SizedBox(
-                        height: Get.height,
-                        width: Get.width,
-                        child: Center(
-                          child: SingleChildScrollView(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: isTablet ? 60.w : 24.w,
+                visible: !controller.isAttendanceMarked.value,
+                child: SizedBox(
+                  height: Get.height,
+                  width: Get.width,
+                  child: Center(
+                    child: SingleChildScrollView(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isTablet ? 60.w : 24.w,
+                      ),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: isTablet ? 420.w : 480,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(50),
+                                onTap: () {
+                                  utils.simpleDialog(
+                                    "Do you want to Logout from app?",
+                                    "",
+                                        () async {
+                                      var isLoggedOut = await controller
+                                          .logout();
+                                      if (isLoggedOut) {
+                                        userRepository.deleteUser();
+                                        Get.offAllNamed(Routes.auth);
+                                      }
+                                    },
+                                        () {},
+                                  );
+                                },
+                                child: Container(
+                                  width: isTablet ? 44.w : 36.w,
+                                  height: isTablet ? 44.w : 36.w,
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withOpacity(0.08),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Icon(
+                                    Icons.logout,
+                                    color: Colors.white.withOpacity(0.85),
+                                    size: (isTablet ? 20 : 17).sp,
+                                  ),
+                                ),
+                              ),
                             ),
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxWidth: isTablet ? 420.w : 480,
+                            SizedBox(height: isTablet ? 28.h : 18.h),
+                            Container(
+                              width: double.infinity,
+                              padding: EdgeInsets.fromLTRB(
+                                isTablet ? 30.w : 22.w,
+                                isTablet ? 38.h : 30.h,
+                                isTablet ? 30.w : 22.w,
+                                isTablet ? 30.h : 24.h,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.backgroundColorLight,
+                                borderRadius: BorderRadius.circular(20.r),
                               ),
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Align(
-                                    alignment: Alignment.centerRight,
-                                    child: InkWell(
-                                      borderRadius: BorderRadius.circular(50),
-                                      onTap: () {
-                                        utils.simpleDialog(
-                                          "Do you want to Logout from app?",
-                                          "",
-                                          () async {
-                                            var isLoggedOut = await controller
-                                                .logout();
-                                            if (isLoggedOut) {
-                                              userRepository.deleteUser();
-                                              Get.offAllNamed(Routes.auth);
-                                            }
-                                          },
-                                          () {},
-                                        );
-                                      },
-                                      child: Container(
-                                        width: isTablet ? 44.w : 36.w,
-                                        height: isTablet ? 44.w : 36.w,
-                                        decoration: BoxDecoration(
-                                          color: Colors.white.withOpacity(0.08),
-                                          shape: BoxShape.circle,
-                                        ),
-                                        alignment: Alignment.center,
-                                        child: Icon(
-                                          Icons.logout,
-                                          color: Colors.white.withOpacity(0.85),
-                                          size: (isTablet ? 20 : 17).sp,
-                                        ),
-                                      ),
+                                  Obx(
+                                        () => utils.tvCustom(
+                                      "Welcome, ${controller.riderName.toString().toUpperCase()}",
+                                      Colors.white,
+                                      20,
                                     ),
                                   ),
-                                  SizedBox(height: isTablet ? 28.h : 18.h),
-                                  Container(
-                                    width: double.infinity,
-                                    padding: EdgeInsets.fromLTRB(
-                                      isTablet ? 30.w : 22.w,
-                                      isTablet ? 38.h : 30.h,
-                                      isTablet ? 30.w : 22.w,
-                                      isTablet ? 30.h : 24.h,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.backgroundColorLight,
-                                      borderRadius: BorderRadius.circular(20.r),
-                                    ),
-                                    child: Column(
+                                  SizedBox(height: isTablet ? 8.h : 6.h),
+                                  utils.tvCustom(
+                                    "Mark your attendance to start working",
+                                    Colors.white.withOpacity(0.6),
+                                    14,
+                                  ),
+                                  SizedBox(
+                                    height: isTablet ? 20.h : 14.h,
+                                  ),
+                                  Obx(() {
+                                    final synced =
+                                        controller.isLocationSynced.value;
+                                    final syncing = controller
+                                        .isSyncingLocation
+                                        .value;
+                                    if (!synced && !syncing) {
+                                      return _locationNotFoundNotice(
+                                        isTablet,
+                                      );
+                                    }
+                                    return Column(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        Obx(
-                                          () => utils.tvCustom(
-                                            "Welcome, ${controller.riderName.toString().toUpperCase()}",
-                                            Colors.white,
-                                            20,
-                                          ),
-                                        ),
-                                        SizedBox(height: isTablet ? 8.h : 6.h),
-                                        utils.tvCustom(
-                                          "Mark your attendance to start working",
-                                          Colors.white.withOpacity(0.6),
-                                          14,
-                                        ),
-                                        SizedBox(
-                                          height: isTablet ? 20.h : 14.h,
-                                        ),
-                                        Obx(() {
-                                          final synced =
-                                              controller.isLocationSynced.value;
-                                          final syncing = controller
-                                              .isSyncingLocation
-                                              .value;
-                                          // Location not found: the notice
-                                          // replaces the rider animation.
-                                          if (!synced && !syncing) {
-                                            return _locationNotFoundNotice(
-                                              isTablet,
-                                            );
-                                          }
-                                          return Column(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              _signInRiderAnimation(isTablet),
-                                              SizedBox(
-                                                height: isTablet ? 18.h : 14.h,
-                                              ),
-                                              _locationStatusRow(
-                                                isTablet,
-                                                synced: synced,
-                                                syncing: syncing,
-                                              ),
-                                            ],
-                                          );
-                                        }),
+                                        _signInRiderAnimation(isTablet),
                                         SizedBox(
                                           height: isTablet ? 18.h : 14.h,
                                         ),
-                                        Obx(() {
-                                          final canSignIn =
-                                              controller
-                                                  .isLocationSynced
-                                                  .value &&
-                                              !controller
-                                                  .isSyncingLocation
-                                                  .value;
-                                          return InkWell(
-                                            borderRadius: BorderRadius.circular(
-                                              14.r,
-                                            ),
-                                            onTap: !canSignIn
-                                                ? null
-                                                : () async {
-                                                    bool isSignIn =
-                                                        await controller
-                                                            .markAttendance(
-                                                              true,
-                                                            );
-                                                    if (isSignIn) {
-                                                      controller
-                                                              .isAttendanceMarked
-                                                              .value =
-                                                          true;
-                                                    }
-                                                  },
-                                            child: Container(
-                                              width: double.infinity,
-                                              height: isTablet ? 56.h : 48.h,
-                                              decoration: BoxDecoration(
-                                                color: canSignIn
-                                                    ? AppColors
-                                                          .primaryThemeColor
-                                                    : AppColors.white
-                                                          .withOpacity(0.12),
-                                                borderRadius:
-                                                    BorderRadius.circular(14.r),
-                                              ),
-                                              alignment: Alignment.center,
-                                              child: Opacity(
-                                                opacity: canSignIn ? 1 : 0.45,
-                                                child: Row(
-                                                  mainAxisAlignment:
-                                                      MainAxisAlignment.center,
-                                                  children: [
-                                                    utils.tvCustom(
-                                                      "Sign In",
-                                                      Colors.white,
-                                                      17,
-                                                    ),
-                                                    SizedBox(width: 8.w),
-                                                    Icon(
-                                                      Icons.arrow_forward,
-                                                      color: Colors.white,
-                                                      size: (isTablet ? 20 : 18)
-                                                          .sp,
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
-                                          );
-                                        }),
+                                        _locationStatusRow(
+                                          isTablet,
+                                          synced: synced,
+                                          syncing: syncing,
+                                        ),
                                       ],
-                                    ),
+                                    );
+                                  }),
+                                  SizedBox(
+                                    height: isTablet ? 18.h : 14.h,
                                   ),
+                                  Obx(() {
+                                    final canSignIn =
+                                        controller
+                                            .isLocationSynced
+                                            .value &&
+                                            !controller
+                                                .isSyncingLocation
+                                                .value;
+                                    return InkWell(
+                                      borderRadius: BorderRadius.circular(
+                                        14.r,
+                                      ),
+                                      onTap: !canSignIn
+                                          ? null
+                                          : () async {
+                                        bool isSignIn =
+                                        await controller
+                                            .markAttendance(
+                                          true,
+                                        );
+                                        if (isSignIn) {
+                                          controller
+                                              .isAttendanceMarked
+                                              .value =
+                                          true;
+                                        }
+                                      },
+                                      child: Container(
+                                        width: double.infinity,
+                                        height: isTablet ? 56.h : 48.h,
+                                        decoration: BoxDecoration(
+                                          color: canSignIn
+                                              ? AppColors
+                                              .primaryThemeColor
+                                              : AppColors.white
+                                              .withOpacity(0.12),
+                                          borderRadius:
+                                          BorderRadius.circular(14.r),
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: Opacity(
+                                          opacity: canSignIn ? 1 : 0.45,
+                                          child: Row(
+                                            mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                            children: [
+                                              utils.tvCustom(
+                                                "Sign In",
+                                                Colors.white,
+                                                17,
+                                              ),
+                                              SizedBox(width: 8.w),
+                                              Icon(
+                                                Icons.arrow_forward,
+                                                color: Colors.white,
+                                                size: (isTablet ? 20 : 18)
+                                                    .sp,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  }),
                                 ],
                               ),
                             ),
-                          ),
+                          ],
                         ),
                       ),
-                    );
+                    ),
+                  ),
+                ),
+              );
             }),
             Obx(() {
               final isTablet = !context.isPhone;
@@ -442,7 +440,7 @@ class _RiderDashboardState extends State<RiderDashboard>
                                       icon: Icons.schedule,
                                       title: "Background access",
                                       description:
-                                          "Keeps order assignment and rider notifications working even when the app is closed.",
+                                      "Keeps order assignment and rider notifications working even when the app is closed.",
                                       isTablet: isTablet,
                                     ),
                                     SizedBox(height: isTablet ? 18.h : 14.h),
@@ -450,7 +448,7 @@ class _RiderDashboardState extends State<RiderDashboard>
                                       icon: Icons.navigation_outlined,
                                       title: "Foreground access",
                                       description:
-                                          "Powers turn-by-turn navigation to customer addresses while you're delivering. Your location is never shared with third parties.",
+                                      "Powers turn-by-turn navigation to customer addresses while you're delivering. Your location is never shared with third parties.",
                                       isTablet: isTablet,
                                     ),
                                     SizedBox(height: isTablet ? 22.h : 18.h),
@@ -461,13 +459,13 @@ class _RiderDashboardState extends State<RiderDashboard>
                                     SizedBox(height: isTablet ? 18.h : 14.h),
                                     Row(
                                       crossAxisAlignment:
-                                          CrossAxisAlignment.start,
+                                      CrossAxisAlignment.start,
                                       children: [
                                         Transform.scale(
                                           scale: isTablet ? 1.1 : 1,
                                           child: Checkbox(
                                             value:
-                                                controller.checkBoxValue.value,
+                                            controller.checkBoxValue.value,
                                             activeColor: AppColors.greenLight,
                                             side: BorderSide(
                                               color: Colors.white.withOpacity(
@@ -475,8 +473,8 @@ class _RiderDashboardState extends State<RiderDashboard>
                                               ),
                                             ),
                                             materialTapTargetSize:
-                                                MaterialTapTargetSize
-                                                    .shrinkWrap,
+                                            MaterialTapTargetSize
+                                                .shrinkWrap,
                                             onChanged: (bool? value) {
                                               controller.checkBoxValue.toggle();
                                             },
@@ -508,7 +506,7 @@ class _RiderDashboardState extends State<RiderDashboard>
                                             true,
                                           );
                                           controller.isConsentGiven.value =
-                                              true;
+                                          true;
                                           controller.updateLocation();
                                           controller
                                               .requestBackgroundPermission();
@@ -531,7 +529,7 @@ class _RiderDashboardState extends State<RiderDashboard>
                                         alignment: Alignment.center,
                                         child: Row(
                                           mainAxisAlignment:
-                                              MainAxisAlignment.center,
+                                          MainAxisAlignment.center,
                                           children: [
                                             utils.tvCustom(
                                               "Agree & continue",
@@ -558,7 +556,7 @@ class _RiderDashboardState extends State<RiderDashboard>
                                           utils.simpleDialog(
                                             "Action",
                                             "If you disagree with our location policy, you will be logged out of the app.",
-                                            () async {
+                                                () async {
                                               var isLoggedOut = await controller
                                                   .logout();
                                               if (isLoggedOut) {
@@ -566,7 +564,7 @@ class _RiderDashboardState extends State<RiderDashboard>
                                                 Get.offAllNamed(Routes.auth);
                                               }
                                             },
-                                            () {},
+                                                () {},
                                           );
                                         }
                                       },
@@ -599,12 +597,8 @@ class _RiderDashboardState extends State<RiderDashboard>
     );
   }
 
-  // ---------------------------------------------------------------------
-  // Avatar: local file > cached network image (with placeholder/error
-  // fallback) > initial/icon fallback. Shared by every avatar spot so the
-  // profile photo loads instantly after the first fetch instead of being
-  // re-downloaded at full resolution on every rebuild.
-  // ---------------------------------------------------------------------
+
+  // ---------------------------------------------------
   Widget _signInRiderAnimation(bool isTablet) {
     return Container(
       height: isTablet ? 150.h : 120.h,
@@ -624,8 +618,6 @@ class _RiderDashboardState extends State<RiderDashboard>
     );
   }
 
-  // Sign In card - shown in place of the rider animation when no lat/lng
-  // fix could be taken (GPS off / permission refused / timed out).
   Widget _locationNotFoundNotice(bool isTablet) {
     return Container(
       width: double.infinity,
@@ -697,13 +689,11 @@ class _RiderDashboardState extends State<RiderDashboard>
     );
   }
 
-  // Sign In card - "Finding your location..." while syncing, "Location
-  // synced" (with a re-sync button) once a fix is in hand.
   Widget _locationStatusRow(
-    bool isTablet, {
-    required bool synced,
-    required bool syncing,
-  }) {
+      bool isTablet, {
+        required bool synced,
+        required bool syncing,
+      }) {
     final accent = syncing ? AppColors.amberBright : AppColors.green;
     return Container(
       width: double.infinity,
@@ -747,8 +737,6 @@ class _RiderDashboardState extends State<RiderDashboard>
                 ),
                 SizedBox(height: 2.h),
                 Obx(() {
-                  // Read unconditionally so this Obx always has an
-                  // observable, even while syncing.
                   final latLng = controller.syncedLatLng.value;
                   return utils.tvCustom(
                     syncing ? "This can take up to 10 seconds" : latLng,
@@ -849,7 +837,7 @@ class _RiderDashboardState extends State<RiderDashboard>
   }
 
   // ---------------------------------------------------------------------
-  // Header: brand, on-duty toggle, profile avatar, greeting, wallet chip
+  /// Header: brand, on-duty toggle, profile avatar, greeting, wallet chip
   // ---------------------------------------------------------------------
   Widget _buildHeader(BuildContext context) {
     final isTablet = !context.isPhone;
@@ -863,96 +851,83 @@ class _RiderDashboardState extends State<RiderDashboard>
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              InkWell(
-                borderRadius: BorderRadius.circular(8),
+              GestureDetector(
                 onTap: () {
-                  controller.showMenu.value = true;
-                  controller.getUserData();
-                  controller.fetchWalletAmount();
+                  utils.simpleDialog(
+                    "Attention!",
+                    "Do you want to Sign-Off this session ?",
+                        () async {
+                      final isSignedOff = await controller.markAttendance(
+                        false,
+                      );
+                      if (isSignedOff) {
+                        controller.isAttendanceMarked.value = false;
+                      }
+                    },
+                        () {},
+                  );
                 },
                 child: Container(
-                  width: isTablet ? 44.w : 36.w,
-                  height: isTablet ? 44.w : 36.w,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.22),
-                    borderRadius: BorderRadius.circular(isTablet ? 10.r : 8.r),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
                   ),
-                  alignment: Alignment.center,
-                  child: Icon(
-                    Icons.menu,
-                    color: Colors.white,
-                    size: (isTablet ? 22 : 20).sp,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.18),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 32,
+                        height: 18,
+                        decoration: BoxDecoration(
+                          color: AppColors.greenLight,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: Container(
+                            margin: const EdgeInsets.all(2),
+                            width: 14,
+                            height: 14,
+                            decoration: const BoxDecoration(
+                              color: Colors.white,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      utils.tvCustom(
+                        "On duty",
+                        Colors.white,
+                        11,
+                        textAlignment: TextAlign.left,
+                      ),
+                    ],
                   ),
                 ),
               ),
               Row(
                 children: [
-                  GestureDetector(
+                  InkWell(
+                    borderRadius: BorderRadius.circular(isTablet ? 22 : 18),
                     onTap: () {
-                      utils.simpleDialog(
-                        "Attention!",
-                        "Do you want to Sign-Off this session ?",
-                        () async {
-                          bool isSignIn = await controller.markAttendance(false);
-                          if (isSignIn) {
-                            controller.isAttendanceMarked.value = false;
-                          }
-                        },
-                        () {},
-                      );
+                      controller.getUserData();
+                      controller.fetchWalletAmount();
+                      Get.toNamed(Routes.accountScreen);
                     },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
+                    child: _buildAvatar(
+                      radius: isTablet ? 22 : 18,
+                      backgroundColor: Colors.white,
+                      fallback: utils.tvCustom(
+                        controller.riderName.value.isNotEmpty
+                            ? controller.riderName.value[0].toUpperCase()
+                            : "R",
+                        AppColors.primaryThemeColor,
+                        14,
                       ),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.18),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 32,
-                            height: 18,
-                            decoration: BoxDecoration(
-                              color: AppColors.greenLight,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Align(
-                              alignment: Alignment.centerRight,
-                              child: Container(
-                                margin: const EdgeInsets.all(2),
-                                width: 14,
-                                height: 14,
-                                decoration: const BoxDecoration(
-                                  color: Colors.white,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          utils.tvCustom(
-                            "On duty",
-                            Colors.white,
-                            11,
-                            textAlignment: TextAlign.left,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  _buildAvatar(
-                    radius: isTablet ? 22 : 18,
-                    backgroundColor: Colors.white,
-                    fallback: utils.tvCustom(
-                      controller.riderName.value.isNotEmpty
-                          ? controller.riderName.value[0].toUpperCase()
-                          : "R",
-                      AppColors.primaryThemeColor,
-                      14,
                     ),
                   ),
                 ],
@@ -974,8 +949,7 @@ class _RiderDashboardState extends State<RiderDashboard>
                       textAlignment: TextAlign.left,
                     ),
                     const SizedBox(height: 2),
-                    Obx(
-                      () => utils.tvCustom(
+                    Obx(() => utils.tvCustom(
                         controller.riderName.value.toUpperCase(),
                         Colors.white,
                         14,
@@ -1006,7 +980,7 @@ class _RiderDashboardState extends State<RiderDashboard>
                     ),
                     const SizedBox(width: 6),
                     Obx(
-                      () => utils.tvCustom(
+                          () => utils.tvCustom(
                         "QAR ${controller.walletAmount.value}",
                         Colors.white,
                         14,
@@ -1024,7 +998,7 @@ class _RiderDashboardState extends State<RiderDashboard>
   }
 
   // ---------------------------------------------------------------------
-  // Stats card: Today's Orders grid + compact All Orders summary
+  /// Stats card: Today's Orders grid + compact All Orders summary
   // ---------------------------------------------------------------------
   Widget _buildStatsCard(BuildContext context) {
     final isTablet = !context.isPhone;
@@ -1035,37 +1009,20 @@ class _RiderDashboardState extends State<RiderDashboard>
 
       int todayAssigned =
           (b2c.todayOrdersCount?.aSSIGNED ?? 0) +
-          (c2c.todayOrdersCount?.aSSIGNED ?? 0) +
-          (wa.todayOrdersCount?.aSSIGNED ?? 0);
+              (c2c.todayOrdersCount?.aSSIGNED ?? 0) +
+              (wa.todayOrdersCount?.aSSIGNED ?? 0);
       int todayPicked =
           (b2c.todayOrdersCount?.pICKED ?? 0) +
-          (c2c.todayOrdersCount?.pICKED ?? 0) +
-          (wa.todayOrdersCount?.pICKED ?? 0);
+              (c2c.todayOrdersCount?.pICKED ?? 0) +
+              (wa.todayOrdersCount?.pICKED ?? 0);
       int todayOfd =
           (b2c.todayOrdersCount?.oFD ?? 0) +
-          (c2c.todayOrdersCount?.oFD ?? 0) +
-          (wa.todayOrdersCount?.oFD ?? 0);
+              (c2c.todayOrdersCount?.oFD ?? 0) +
+              (wa.todayOrdersCount?.oFD ?? 0);
       int todayDelivered =
           (b2c.todayOrdersCount?.dELIVERED ?? 0) +
-          (c2c.todayOrdersCount?.dELIVERED ?? 0) +
-          (wa.todayOrdersCount?.dELIVERED ?? 0);
-
-      int allAssigned =
-          (b2c.allOrdersCount?.aSSIGNED ?? 0) +
-          (c2c.allOrdersCount?.aSSIGNED ?? 0) +
-          (wa.allOrdersCount?.aSSIGNED ?? 0);
-      int allPicked =
-          (b2c.allOrdersCount?.pICKED ?? 0) +
-          (c2c.allOrdersCount?.pICKED ?? 0) +
-          (wa.allOrdersCount?.pICKED ?? 0);
-      int allOfd =
-          (b2c.allOrdersCount?.oFD ?? 0) +
-          (c2c.allOrdersCount?.oFD ?? 0) +
-          (wa.allOrdersCount?.oFD ?? 0);
-      int allDelivered =
-          (b2c.allOrdersCount?.dELIVERED ?? 0) +
-          (c2c.allOrdersCount?.dELIVERED ?? 0) +
-          (wa.allOrdersCount?.dELIVERED ?? 0);
+              (c2c.todayOrdersCount?.dELIVERED ?? 0) +
+              (wa.todayOrdersCount?.dELIVERED ?? 0);
 
       final isDark = controller.isDarkMode.value;
       final cardBg = isDark ? AppColors.backgroundColorLight : Colors.white;
@@ -1075,18 +1032,14 @@ class _RiderDashboardState extends State<RiderDashboard>
         decoration: BoxDecoration(
           color: cardBg,
           borderRadius: BorderRadius.circular(isTablet ? 20.r : 16.r),
-          border: isDark
-              ? Border.all(color: Colors.white.withOpacity(0.06))
-              : null,
-          boxShadow: isDark
-              ? []
-              : [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.08),
-                    blurRadius: 20,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
+          border: isDark ? Border.all(color: Colors.white.withOpacity(0.06)) : null,
+          boxShadow: isDark ? [] : [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.08),
+              blurRadius: 20,
+              offset: const Offset(0, 8),
+            ),
+          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1135,7 +1088,7 @@ class _RiderDashboardState extends State<RiderDashboard>
                   child: _statTile(
                     context,
                     Icons.local_shipping_outlined,
-                    isDark ? AppColors.secondryThemeColor : _amberOFD,
+                    isDark ? AppColors.secondryThemeColor : AppColors.amber,
                     todayOfd,
                     "OFD",
                   ),
@@ -1159,12 +1112,12 @@ class _RiderDashboardState extends State<RiderDashboard>
   }
 
   Widget _statTile(
-    BuildContext context,
-    IconData icon,
-    Color color,
-    int value,
-    String label,
-  ) {
+      BuildContext context,
+      IconData icon,
+      Color color,
+      int value,
+      String label,
+      ) {
     final isTablet = !context.isPhone;
     final isDark = controller.isDarkMode.value;
     return Container(
@@ -1172,9 +1125,7 @@ class _RiderDashboardState extends State<RiderDashboard>
       decoration: BoxDecoration(
         color: color.withOpacity(isDark ? 0.15 : 0.08),
         borderRadius: BorderRadius.circular(isTablet ? 16.r : 12.r),
-        border: isDark
-            ? Border.all(color: color.withOpacity(0.28))
-            : null,
+        border: isDark ? Border.all(color: color.withOpacity(0.28)) : null,
       ),
       child: Column(
         children: [
@@ -1302,11 +1253,8 @@ class _RiderDashboardState extends State<RiderDashboard>
   //   );
   // }
 
-  // ---------------------------------------------------------------------
-  // New Requests: unclaimed orders nearby the rider can accept, shown
-  // horizontally using the same card as order_list_screen's "available"
-  // tab so the two never visually drift apart.
-  // ---------------------------------------------------------------------
+ /// NEW REQUESTS
+
   Widget _buildNewRequests(BuildContext context) {
     final isTablet = !context.isPhone;
     return Obx(() {
@@ -1429,22 +1377,15 @@ class _RiderDashboardState extends State<RiderDashboard>
     );
   }
 
-  // Mobile: one full-width card per page, swipeable, with a dot indicator
-  // below sized to the number of orders.
+  /// mobile view new request orders
+
   Widget _newRequestsMobileCarousel(
-    BuildContext context,
-    List<OrdersData> orders,
-  ) {
-    if (_newRequestsPage.value >= orders.length) {
-      _newRequestsPage.value = 0;
-    }
+      BuildContext context,
+      List<OrdersData> orders,
+      ) {
+    if (_newRequestsPage.value >= orders.length) {_newRequestsPage.value = 0;}
     return Column(
       children: [
-        // Hidden pass: lay out every card with no height constraint so its
-        // real natural height can be measured (an intrinsic-height query
-        // was tried first but underestimates this card's nested button
-        // row, causing a bottom overflow once the visible PageView was
-        // sized off it).
         Offstage(
           offstage: true,
           child: Column(
@@ -1471,8 +1412,8 @@ class _RiderDashboardState extends State<RiderDashboard>
         Obx(() {
           final height =
               _newRequestsCardHeights[_newRequestsPage.value] ??
-              _newRequestsCarouselHeight.value ??
-              380.h;
+                  _newRequestsCarouselHeight.value ??
+                  380.h;
           return AnimatedContainer(
             duration: const Duration(milliseconds: 200),
             height: height,
@@ -1487,11 +1428,6 @@ class _RiderDashboardState extends State<RiderDashboard>
                 }
               },
               itemBuilder: (context, index) {
-                // Every page shares the current page's height, so a taller
-                // neighbour (e.g. a value order with its window strip) would
-                // be squeezed mid-swipe and throw a bottom overflow. Let each
-                // card keep its natural height instead - PageView clips any
-                // excess until the height animates to the new page.
                 return OverflowBox(
                   alignment: Alignment.topCenter,
                   minHeight: 0,
@@ -1520,8 +1456,8 @@ class _RiderDashboardState extends State<RiderDashboard>
                     color: index == _newRequestsPage.value
                         ? AppColors.primaryThemeColor
                         : (controller.isDarkMode.value
-                              ? Colors.white24
-                              : const Color(0xFFD9D9D9)),
+                        ? Colors.white24
+                        : const Color(0xFFD9D9D9)),
                     borderRadius: BorderRadius.circular(3.r),
                   ),
                 ),
@@ -1555,6 +1491,7 @@ class _RiderDashboardState extends State<RiderDashboard>
       onWindowOpen: controller.fetchAvailableOrders,
     );
   }
+  /// if new order == empty
 
   Widget _newRequestsPlaceholder(BuildContext context) {
     final isDark = controller.isDarkMode.value;
@@ -1618,8 +1555,8 @@ class _RiderDashboardState extends State<RiderDashboard>
     utils.simpleDialog(
       "Accept Order",
       "Do you want to accept this order?",
-      () => controller.acceptRejectOrder(acceptOrder, order.awbNo ?? ""),
-      () {},
+          () => controller.acceptRejectOrder(acceptOrder, order.awbNo ?? ""),
+          () {},
     );
   }
 
@@ -1627,13 +1564,13 @@ class _RiderDashboardState extends State<RiderDashboard>
     utils.simpleDialog(
       "Decline Order",
       "Do you want to decline this order?",
-      () => controller.acceptRejectOrder(rejectOrder, order.awbNo ?? ""),
-      () {},
+          () => controller.acceptRejectOrder(rejectOrder, order.awbNo ?? ""),
+          () {},
     );
   }
 
   // ---------------------------------------------------------------------
-  // Upcoming Orders: not-yet-delivered orders, soonest due first
+  /// Upcoming Orders: not-yet-delivered orders, soonest due first
   // ---------------------------------------------------------------------
   Widget _buildUpcomingOrders(BuildContext context) {
     final isTablet = !context.isPhone;
@@ -1654,8 +1591,6 @@ class _RiderDashboardState extends State<RiderDashboard>
                 textAlignment: TextAlign.left,
               ),
               InkWell(
-                // Upcoming orders are assigned ones - open that tab, not the
-                // order list's default (Available).
                 onTap: () => Get.toNamed(
                   Routes.orderListScreen,
                   arguments: {'initialStatusTab': 'assigned'},
@@ -1683,7 +1618,6 @@ class _RiderDashboardState extends State<RiderDashboard>
           if (!hasOrders)
             _upcomingOrdersPlaceholder(context)
           else
-            // Each upcoming order is its own rounded card, spaced apart.
             Column(
               children: [
                 for (int i = 0; i < orders.length; i++) ...[
@@ -1756,7 +1690,7 @@ class _RiderDashboardState extends State<RiderDashboard>
       case PICKED:
         return AppColors.blue;
       case OFD:
-        return _amberOFD;
+        return AppColors.amber;
       default:
         return AppColors.primaryThemeColor;
     }
@@ -1797,16 +1731,16 @@ class _RiderDashboardState extends State<RiderDashboard>
   // }
 
   Widget _upcomingOrderRow(
-    BuildContext context,
-    OrdersData order, {
-    bool isFirst = false,
-  }) {
+      BuildContext context,
+      OrdersData order, {
+        bool isFirst = false,
+      }) {
     final isTablet = !context.isPhone;
     final status = order.status ?? "";
     final isDark = controller.isDarkMode.value;
     final statusColor = _upcomingStatusColor(status);
     final iconColor = _upcomingStatusIconColor(status);
-    final overdue =order.is_at_risk  ?? false;
+    final overdue = order.is_at_risk ?? false;
     final cardRadius = BorderRadius.circular(isTablet ? 20.r : 14.r);
 
     return Container(
@@ -1819,66 +1753,67 @@ class _RiderDashboardState extends State<RiderDashboard>
         boxShadow: isDark
             ? []
             : [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.05),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ],
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       // UP NEXT card gets a light green tint over the card color.
       child: Material(
-      color: isFirst
-          ? (isDark
-              ? AppColors.green.withOpacity(0.10)
-              : AppColors.greenLight.withOpacity(0.07))
-          : Colors.transparent,
-      borderRadius: cardRadius,
-      child: InkWell(
-      borderRadius: cardRadius,
-      onTap: () => Get.toNamed(
-        Routes.orderListScreen,
-        arguments: {'initialStatusTab': 'assigned'},
-      )?.then((_) {
-        selectedNavIndex.value = 0;
-        controller.getNextDelivery();
-        controller.fetchAvailableOrders();
-      }),
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          vertical: isTablet ? 16.h : 13.h,
-          horizontal: isTablet ? 20.w : 14.w,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (isFirst) _upNextLabel(isTablet),
-            _upcomingOrderRowContent(
-              order,
-              isTablet: isTablet,
-              isDark: isDark,
-              status: status,
-              statusColor: statusColor,
-              iconColor: iconColor,
-              overdue: overdue,
+        color: isFirst
+            ? (isDark
+            ? AppColors.green.withOpacity(0.10)
+            : AppColors.greenLight.withOpacity(0.07))
+            : Colors.transparent,
+        borderRadius: cardRadius,
+        child: InkWell(
+          borderRadius: cardRadius,
+          onTap: () =>
+              Get.toNamed(
+                Routes.orderListScreen,
+                arguments: {'initialStatusTab': 'assigned'},
+              )?.then((_) {
+                selectedNavIndex.value = 0;
+                controller.getNextDelivery();
+                controller.fetchAvailableOrders();
+              }),
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              vertical: isTablet ? 16.h : 13.h,
+              horizontal: isTablet ? 20.w : 14.w,
             ),
-            // Value orders not yet picked: pickup is limited to the API's
-            // time window ("Go to delivery" stays enabled).
-            if (order.hasValueWindow &&
-                ValueWindowStrip.isBeforePickup(status)) ...[
-              SizedBox(height: isTablet ? 10.h : 8.h),
-              ValueWindowStrip(
-                order: order,
-                action: "Pickup",
-                compact: true,
-                onWindowOpen: controller.getNextDelivery,
-              ),
-            ],
-            if (isFirst) _goToDeliveryFooter(order, isTablet, isDark),
-          ],
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (isFirst) _upNextLabel(isTablet),
+                _upcomingOrderRowContent(
+                  order,
+                  isTablet: isTablet,
+                  isDark: isDark,
+                  status: status,
+                  statusColor: statusColor,
+                  iconColor: iconColor,
+                  overdue: overdue,
+                ),
+                // Value orders not yet picked: pickup is limited to the API's
+                // time window ("Go to delivery" stays enabled).
+                if (order.hasValueWindow &&
+                    ValueWindowStrip.isBeforePickup(status)) ...[
+                  SizedBox(height: isTablet ? 10.h : 8.h),
+                  ValueWindowStrip(
+                    order: order,
+                    action: "Pickup",
+                    compact: true,
+                    onWindowOpen: controller.getNextDelivery,
+                  ),
+                ],
+                if (isFirst) _goToDeliveryFooter(order, isTablet, isDark),
+              ],
+            ),
+          ),
         ),
-      ),
-      ),
       ),
     );
   }
@@ -1933,22 +1868,21 @@ class _RiderDashboardState extends State<RiderDashboard>
             child: pickup.isEmpty
                 ? const SizedBox.shrink()
                 : utils.tvCustom(
-                    "Pickup : $pickup",
-                    AppColors.greyColor4,
-                    10.5,
-                    textAlignment: TextAlign.left,
-                    maxLines: 1,
-                  ),
+              "Pickup : $pickup",
+              AppColors.greyColor4,
+              10.5,
+              textAlignment: TextAlign.left,
+              maxLines: 1,
+            ),
           ),
           SizedBox(width: 10.w),
           InkWell(
             borderRadius: BorderRadius.circular(10.r),
             onTap: () {
               selectedNavIndex.value = 2;
-              Get.toNamed(
-                Routes.activeDeliveryScreen,
-                arguments: order,
-              )?.then((_) {
+              Get.toNamed(Routes.activeDeliveryScreen, arguments: order)?.then((
+                  _,
+                  ) {
                 selectedNavIndex.value = 0;
                 controller.getNextDelivery();
                 controller.fetchAvailableOrders();
@@ -1982,123 +1916,120 @@ class _RiderDashboardState extends State<RiderDashboard>
   }
 
   Widget _upcomingOrderRowContent(
-    OrdersData order, {
-    required bool isTablet,
-    required bool isDark,
-    required String status,
-    required Color statusColor,
-    required Color iconColor,
-    required bool overdue,
-  }) {
+      OrdersData order, {
+        required bool isTablet,
+        required bool isDark,
+        required String status,
+        required Color statusColor,
+        required Color iconColor,
+        required bool overdue,
+      }) {
     return Row(
-          children: [
-            Container(
-              width: isTablet ? 48.w : 38.w,
-              height: isTablet ? 48.w : 38.w,
-              decoration: BoxDecoration(
-                color: iconColor.withOpacity(isDark ? 0.15 : 0.10),
-                borderRadius: BorderRadius.circular(isTablet ? 12.r : 10.r),
-                border: isDark
-                    ? Border.all(color: iconColor.withOpacity(0.28))
-                    : null,
+      children: [
+        Container(
+          width: isTablet ? 48.w : 38.w,
+          height: isTablet ? 48.w : 38.w,
+          decoration: BoxDecoration(
+            color: iconColor.withOpacity(isDark ? 0.15 : 0.10),
+            borderRadius: BorderRadius.circular(isTablet ? 12.r : 10.r),
+            border: isDark
+                ? Border.all(color: iconColor.withOpacity(0.28))
+                : null,
+          ),
+          alignment: Alignment.center,
+          child: Icon(
+            _upcomingStatusIcon(status),
+            color: iconColor,
+            size: (isTablet ? 22 : 19).sp,
+          ),
+        ),
+        SizedBox(width: isTablet ? 14.w : 12.w),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              utils.tvCustom(
+                order.awbNo ?? order.orderRefNumber ?? "-",
+                AppColors.black,
+                12,
+                textAlignment: TextAlign.left,
+                maxLines: 1,
               ),
-              alignment: Alignment.center,
-              child: Icon(
-                _upcomingStatusIcon(status),
-                color: iconColor,
-                size: (isTablet ? 22 : 19).sp,
+              const SizedBox(height: 2),
+              utils.tvCustom(
+                (order.consigneeName?.isNotEmpty ?? false)
+                    ? order.consigneeName!
+                    : (order.merchantName ?? ""),
+                AppColors.greyColor4,
+                11,
+                textAlignment: TextAlign.left,
+                maxLines: 1,
               ),
-            ),
-            SizedBox(width: isTablet ? 14.w : 12.w),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              const SizedBox(height: 4),
+              // Status, then WhatsApp + PRIORITY/VALUE for WhatsApp
+              // orders (PRIORITY alone for other priority orders).
+              Wrap(
+                spacing: 5,
+                runSpacing: 4,
                 children: [
-                  utils.tvCustom(
-                    order.awbNo ?? order.orderRefNumber ?? "-",
-                    AppColors.black,
-                    12,
-                    textAlignment: TextAlign.left,
-                    maxLines: 1,
-                  ),
-                  const SizedBox(height: 2),
-                  utils.tvCustom(
-                    (order.consigneeName?.isNotEmpty ?? false)
-                        ? order.consigneeName!
-                        : (order.merchantName ?? ""),
-                    AppColors.greyColor4,
-                    11,
-                    textAlignment: TextAlign.left,
-                    maxLines: 1,
-                  ),
-                  const SizedBox(height: 4),
-                  // Status, then WhatsApp + PRIORITY/VALUE for WhatsApp
-                  // orders (PRIORITY alone for other priority orders).
-                  Wrap(
-                    spacing: 5,
-                    runSpacing: 4,
-                    children: [
-                      _upcomingPill(status, statusColor, isTablet),
-                      if (order.isWhatsAppOrder)
-                        _upcomingPill("WhatsApp", _whatsAppGreen, isTablet),
-                      if (order.isPriorityOrder)
-                        _upcomingPriorityPill(isTablet)
-                      else if (order.isWhatsAppOrder)
-                        _upcomingPill("VALUE", AppColors.greyColor5, isTablet),
-                    ],
-                  ),
+                  _upcomingPill(status, statusColor, isTablet),
+                  if (order.isWhatsAppOrder)
+                    _upcomingPill("WhatsApp", AppColors.whatsAppGreen, isTablet),
+                  if (order.isPriorityOrder)
+                    _upcomingPriorityPill(isTablet)
+                  else if (order.isWhatsAppOrder)
+                    _upcomingPill("VALUE", AppColors.greyColor5, isTablet),
                 ],
               ),
-            ),
-            SizedBox(width: isTablet ? 10.w : 8.w),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                if (overdue && isDark)
-                  // tvCustom renders white in dark mode, so overdue is
-                  // flagged with a red tag instead of red text.
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 2,
+            ],
+          ),
+        ),
+        SizedBox(width: isTablet ? 10.w : 8.w),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            if (overdue && isDark)
+            // tvCustom renders white in dark mode, so overdue is
+            // flagged with a red tag instead of red text.
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: AppColors.red,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.access_time,
+                      color: AppColors.white,
+                      size: (isTablet ? 14 : 12).sp,
                     ),
-                    decoration: BoxDecoration(
-                      color: AppColors.red,
-                      borderRadius: BorderRadius.circular(6),
+                    const SizedBox(width: 4),
+                    utils.tvCustom(
+                      order.sla_time_left ?? "N/A",
+                      AppColors.white,
+                      10,
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.access_time,
-                          color: AppColors.white,
-                          size: (isTablet ? 14 : 12).sp,
-                        ),
-                        const SizedBox(width: 4),
-                        utils.tvCustom(
-                          order.sla_time_left ??"N/A" ,
-                          AppColors.white,
-                          10,
-                        ),
-                      ],
-                    ),
-                  )
-                else
-                  utils.tvCustom(
-                   order.sla_time_left ??"N/A",
-                    overdue ? AppColors.red : AppColors.black,
-                    10,
-                  ),
-                const SizedBox(height: 4),
-                _paymentBadge(order),
-              ],
-            ),
-            Icon(
-              Icons.chevron_right,
-              color: isDark ? AppColors.greyColor2 : const Color(0xFFC7C7C7),
-              size: 18,
-            ),
+                  ],
+                ),
+              )
+            else
+              utils.tvCustom(
+                order.sla_time_left ?? "N/A",
+                overdue ? AppColors.red : AppColors.black,
+                10,
+              ),
+            const SizedBox(height: 4),
+            _paymentBadge(order),
           ],
+        ),
+        Icon(
+          Icons.chevron_right,
+          color: isDark ? AppColors.greyColor2 : const Color(0xFFC7C7C7),
+          size: 18,
+        ),
+      ],
     );
   }
 
@@ -2151,12 +2082,9 @@ class _RiderDashboardState extends State<RiderDashboard>
     );
   }
 
-  // COD orders show the amount the rider must collect; everything else
-  // (prepaid/paid) just shows the payment type as already settled -
-  // reuses the same COD-vs-other color split as c2cOrders_item.dart.
   Widget _paymentBadge(OrdersData order) {
     final isCod = (order.paymentType ?? "").toLowerCase() == "cod";
-    final color = isCod ? _amberOFD : AppColors.greenLight;
+    final color = isCod ? AppColors.amber : AppColors.greenLight;
     final label = isCod
         ? "COD · QAR ${order.orderAmount ?? '0'}"
         : "${(order.paymentType ?? "").isNotEmpty ? "${order.paymentType} · " : ""}Paid";
@@ -2261,17 +2189,19 @@ class _RiderDashboardState extends State<RiderDashboard>
   }
 
   Widget _actionRow(
-    BuildContext context, {
-    required IconData icon,
-    required Color iconColor,
-    required Color iconBg,
-    required String title,
-    required String subtitle,
-    required VoidCallback onTap,
-    Widget? trailing,
-  }) {
+      BuildContext context, {
+        required IconData icon,
+        required Color iconColor,
+        required Color iconBg,
+        required String title,
+        required String subtitle,
+        required VoidCallback onTap,
+        Widget? trailing,
+      }) {
     final isTablet = !context.isPhone;
-    final cardBg = controller.isDarkMode.value ? AppColors.greyColor10 : Colors.white;
+    final cardBg = controller.isDarkMode.value
+        ? AppColors.greyColor10
+        : Colors.white;
     final chevronColor = controller.isDarkMode.value
         ? AppColors.greyColor4
         : const Color(0xFFC7C7C7);
@@ -2289,12 +2219,12 @@ class _RiderDashboardState extends State<RiderDashboard>
           boxShadow: controller.isDarkMode.value
               ? []
               : [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.05),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
+            BoxShadow(
+              color: Colors.black.withOpacity(0.05),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
+            ),
+          ],
         ),
         child: Row(
           children: [
@@ -2348,7 +2278,9 @@ class _RiderDashboardState extends State<RiderDashboard>
     final isTablet = !context.isPhone;
     return Obx(() {
       final selected = selectedNavIndex.value;
-      final navBg = controller.isDarkMode.value ? AppColors.greyColor10 : Colors.white;
+      final navBg = controller.isDarkMode.value
+          ? AppColors.greyColor10
+          : Colors.white;
       return Container(
         padding: EdgeInsets.fromLTRB(
           6,
@@ -2366,19 +2298,19 @@ class _RiderDashboardState extends State<RiderDashboard>
               : null,
           boxShadow: controller.isDarkMode.value
               ? [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.5),
-                    blurRadius: 16,
-                    offset: const Offset(0, -4),
-                  ),
-                ]
+            BoxShadow(
+              color: Colors.black.withOpacity(0.5),
+              blurRadius: 16,
+              offset: const Offset(0, -4),
+            ),
+          ]
               : [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.14),
-                    blurRadius: 24,
-                    offset: const Offset(0, -8),
-                  ),
-                ],
+            BoxShadow(
+              color: Colors.black.withOpacity(0.14),
+              blurRadius: 24,
+              offset: const Offset(0, -8),
+            ),
+          ],
         ),
         child: Row(
           children: [
@@ -2421,7 +2353,7 @@ class _RiderDashboardState extends State<RiderDashboard>
                 onTap: () {
                   selectedNavIndex.value = 2;
                   Get.toNamed(
-                      Routes.activeDeliveryScreen
+                    Routes.activeDeliveryScreen,
                     // controller.isAnyActiveOrder.value
                     //     ? Routes.activeDeliveryScreen
                     //     : Routes.allOrdersMapScreen,
@@ -2456,13 +2388,13 @@ class _RiderDashboardState extends State<RiderDashboard>
   }
 
   Widget _navItem(
-    BuildContext context, {
-    required IconData icon,
-    required String label,
-    required bool selected,
-    required VoidCallback onTap,
-    bool showBadge = false,
-  }) {
+      BuildContext context, {
+        required IconData icon,
+        required String label,
+        required bool selected,
+        required VoidCallback onTap,
+        bool showBadge = false,
+      }) {
     final isTablet = !context.isPhone;
     final inactiveColor = controller.isDarkMode.value
         ? AppColors.greyColor3
@@ -2482,8 +2414,8 @@ class _RiderDashboardState extends State<RiderDashboard>
               decoration: BoxDecoration(
                 color: selected
                     ? AppColors.primaryThemeColor.withOpacity(
-                        controller.isDarkMode.value ? 0.16 : 0.10,
-                      )
+                  controller.isDarkMode.value ? 0.16 : 0.10,
+                )
                     : Colors.transparent,
                 borderRadius: BorderRadius.circular(14),
               ),
@@ -2516,312 +2448,6 @@ class _RiderDashboardState extends State<RiderDashboard>
             ),
             const SizedBox(height: 2),
             utils.tvCustom(label, color, isTablet ? 12.5 : 10.5, maxLines: 1),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ---------------------------------------------------------------------
-  // Profile flyout menu (triggered by the header menu button)
-  // ---------------------------------------------------------------------
-  Widget _buildProfileMenuOverlay(BuildContext context) {
-    return Obx(() {
-      if (!controller.showMenu.value) {
-        return const SizedBox.shrink();
-      }
-      return Stack(
-        children: [
-          // Scrim - tap outside to close
-          Positioned.fill(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                controller.showMenu.value = false;
-                selectedNavIndex.value = 0;
-              },
-              child: Container(color: Colors.black.withOpacity(0.32)),
-            ),
-          ),
-          Positioned(
-            top: 46,
-            left: 20,
-            child: Container(
-              width: context.isPhone ? 264.sp : 360.0.sp,
-              constraints: BoxConstraints(
-                maxHeight: context.isPhone ? 520.sp : 650.sp,
-              ),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.22),
-                    blurRadius: 40,
-                    offset: const Offset(0, 16),
-                  ),
-                ],
-              ),
-              child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Profile header
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            children: [
-                              InkWell(
-                                onTap: () {
-                                  controller.showMenu.value = false;
-                                  selectedNavIndex.value = 0;
-                                },
-                                child: const Icon(
-                                  Icons.close,
-                                  size: 18,
-                                  color: Color(0xFFB0B0B0),
-                                ),
-                              ),
-                            ],
-                          ),
-                          InkWell(
-                            onTap: showUpdateProfileDialog,
-                            child: Row(
-                              children: [
-                                _buildAvatar(
-                                  radius: 26,
-                                  backgroundColor: AppColors.primaryThemeColor
-                                      .withOpacity(0.14),
-                                  fallback: Text(
-                                    controller.riderName.value.isNotEmpty
-                                        ? controller.riderName.value[0]
-                                              .toUpperCase()
-                                        : "R",
-                                    style: const TextStyle(
-                                      color: AppColors.primaryThemeColor,
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 20,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        controller.userData.name ?? "",
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 15,
-                                          color: AppColors.black,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        controller.userData.email ?? "",
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: AppColors.greyColor4,
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const Icon(
-                                  Icons.edit_outlined,
-                                  size: 16,
-                                  color: AppColors.primaryThemeColor,
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          Obx(
-                            () => Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 9,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.primaryThemeColor.withOpacity(
-                                  0.08,
-                                ),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Row(
-                                children: [
-                                  const Icon(
-                                    Icons.account_balance_wallet_outlined,
-                                    size: 16,
-                                    color: AppColors.primaryThemeColor,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      "QAR ${controller.walletAmount.value}",
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.primaryThemeColor,
-                                      ),
-                                    ),
-                                  ),
-                                  const Text(
-                                    "WALLET",
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.primaryThemeColor,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Divider(height: 1, color: Color(0xFFF0F0F0)),
-
-                    // Menu rows
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 6,
-                      ),
-                      child: Column(
-                        children: [
-                          // _menuRow(
-                          //   icon: Icons.inventory_2_outlined,
-                          //   iconColor: AppColors.primaryThemeColor,
-                          //   iconBg: AppColors.primaryThemeColor.withOpacity(
-                          //     0.10,
-                          //   ),
-                          //   label: "My Orders",
-                          //   onTap: () {
-                          //     controller.showMenu.value = false;
-                          //     selectedNavIndex.value = 0;
-                          //     Get.toNamed(Routes.orderListScreen);
-                          //   },
-                          // ),
-                          // _menuRow(
-                          //   icon: Icons.near_me_outlined,
-                          //   iconColor: AppColors.blue,
-                          //   iconBg: AppColors.blue.withOpacity(0.08),
-                          //   label: "Nearby Orders",
-                          //   onTap: () {
-                          //     controller.showMenu.value = false;
-                          //     selectedNavIndex.value = 0;
-                          //     Get.toNamed(Routes.nearByOrders);
-                          //   },
-                          // ),
-                          _menuRow(
-                            icon: Icons.support_agent_outlined,
-                            iconColor: AppColors.greenLight,
-                            iconBg: AppColors.greenLight.withOpacity(0.08),
-                            label: "Support",
-                            onTap: () {},
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Divider(height: 1, color: Color(0xFFF0F0F0)),
-
-                    // Logout
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 6,
-                      ),
-                      child: _menuRow(
-                        icon: Icons.logout,
-                        iconColor: AppColors.red,
-                        iconBg: AppColors.red.withOpacity(0.08),
-                        label: "Logout",
-                        labelColor: AppColors.red,
-                        showChevron: false,
-                        onTap: () async {
-                          bool isLoggedOut = await controller.logout();
-                          if (isLoggedOut) {
-                            utils.simpleDialog(
-                              "Do you want to Logout from app?",
-                              "",
-                              () async {
-                                var isLoggedOut = await controller.logout();
-                                if (isLoggedOut) {
-                                  userRepository.deleteUser();
-                                  Get.offAllNamed(Routes.auth);
-                                }
-                              },
-                              () {},
-                            );
-                          }
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      );
-    });
-  }
-
-  Widget _menuRow({
-    required IconData icon,
-    required Color iconColor,
-    required Color iconBg,
-    required String label,
-    required VoidCallback onTap,
-    Color labelColor = AppColors.black,
-    bool showChevron = true,
-  }) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(10),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-        child: Row(
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: iconBg,
-                borderRadius: BorderRadius.circular(9),
-              ),
-              alignment: Alignment.center,
-              child: Icon(icon, color: iconColor, size: 17),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                  color: labelColor,
-                ),
-              ),
-            ),
-            if (showChevron)
-              const Icon(
-                Icons.chevron_right,
-                color: Color(0xFFC7C7C7),
-                size: 15,
-              ),
           ],
         ),
       ),
@@ -2884,24 +2510,11 @@ class _PermissionRow extends StatelessWidget {
   }
 }
 
-// Reports its child's natural (unconstrained) height after each layout, so
-// a fixed-height parent (e.g. a PageView page) can be resized to fit it
-// instead of leaving blank space when the content is shorter.
-// Renders `child` with no height constraint (a caller wraps this in an
-// Offstage Column so it lays out at its natural size) and reports the
-// real rendered height after each layout - more reliable than an
-// intrinsic-height query, which can underestimate nested Row/Column
-// button layouts.
-// Reports its child's height after every layout pass in which it changed -
-// not just when the parent rebuilds - so a card that grows on its own (e.g.
-// a ValueWindowStrip countdown re-wrapping its text) re-sizes the carousel.
 class _MeasuredCarouselCard extends SingleChildRenderObjectWidget {
   final ValueChanged<double> onMeasured;
 
-  const _MeasuredCarouselCard({
-    required Widget child,
-    required this.onMeasured,
-  }) : super(child: child);
+  const _MeasuredCarouselCard({required Widget child, required this.onMeasured})
+      : super(child: child);
 
   @override
   _RenderMeasuredCarouselCard createRenderObject(BuildContext context) =>
@@ -2909,9 +2522,9 @@ class _MeasuredCarouselCard extends SingleChildRenderObjectWidget {
 
   @override
   void updateRenderObject(
-    BuildContext context,
-    _RenderMeasuredCarouselCard renderObject,
-  ) {
+      BuildContext context,
+      _RenderMeasuredCarouselCard renderObject,
+      ) {
     renderObject.onMeasured = onMeasured;
   }
 }
