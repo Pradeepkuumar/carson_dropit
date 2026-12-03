@@ -1,6 +1,7 @@
 import 'package:carson_zyppy/global/consts.dart';
 import 'package:carson_zyppy/global/global.dart';
 import 'package:carson_zyppy/pages/auth/auth_controller.dart';
+import 'package:carson_zyppy/pages/auth/widgets/auth_text_field.dart';
 import 'package:carson_zyppy/core/theme/app_colors.dart';
 import 'package:carson_zyppy/utils/utils.dart';
 import 'package:flutter/gestures.dart';
@@ -90,7 +91,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
 
                                 const SizedBox(height: 28),
-                                _LoginField(
+                                AuthTextField(
                                   controller: controller.feCode,
                                   hint: "User ID",
                                   icon: Icons.person_outline,
@@ -99,7 +100,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   textInputAction: TextInputAction.next,
                                 ),
                                 const SizedBox(height: 14),
-                                _LoginField(
+                                AuthTextField(
                                   controller: controller.password,
                                   hint: "Password",
                                   icon: Icons.lock_outline,
@@ -225,52 +226,4 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 }
 
-class _LoginField extends StatelessWidget {
-  final TextEditingController controller;
-  final String hint;
-  final IconData icon;
-  final bool obscureText;
-  final Widget? trailing;
-  final TextCapitalization textCapitalization;
-  final TextInputAction textInputAction;
 
-  const _LoginField({
-    required this.controller,
-    required this.hint,
-    required this.icon,
-    this.obscureText = false,
-    this.trailing,
-    this.textCapitalization = TextCapitalization.none,
-    this.textInputAction = TextInputAction.next,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.backgroundColorExtraLight),
-      ),
-      child: TextFormField(
-        controller: controller,
-        obscureText: obscureText,
-        style: const TextStyle(color: Colors.white, fontSize: 15),
-        cursorColor: AppColors.primaryThemeColor,
-        textCapitalization: textCapitalization,
-        textInputAction: textInputAction,
-        decoration: InputDecoration(
-          hintText: hint,
-          hintStyle: TextStyle(color: Colors.white.withOpacity(0.45)),
-          prefixIcon: Icon(
-            icon,
-            color: Colors.white.withOpacity(0.6),
-            size: 20,
-          ),
-          suffixIcon: trailing,
-          border: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(vertical: 14),
-        ),
-      ),
-    );
-  }
-}
