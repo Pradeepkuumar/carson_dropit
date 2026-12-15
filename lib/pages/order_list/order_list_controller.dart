@@ -140,7 +140,6 @@ class OrderListController extends GetxController
   // Orders that drop out of Assigned on the re-fetch are checked one by one
   // and any now CANCELLED get the cancelled dialog.
   Future<void> _refreshAndAnnounceCancelled() async {
-    if (typeTab.value != "b2c") return;
     final before = assignedOrders.toList();
     if (!await fetchAssigned()) return;
     final nowKeys = assignedOrders.map((o) => o.awbNo).toSet();
@@ -340,17 +339,11 @@ class OrderListController extends GetxController
     }
   }
 
-  // Only B2C is backed by a real order list today - C2C uses its own
-  // model/endpoint and WhatsApp has no order-list endpoint yet, only the
-  // dashboard's summary counts. Those two tabs show an empty state instead
-  // of fabricated data until a data source exists for them.
   Future<void> refreshAllTabs() async {
-    if (typeTab.value != "b2c") return;
     await Future.wait([fetchAssigned(), fetchAvailable(), fetchCompleted()]);
   }
 
   Future<void> refreshTab(String status) async {
-    if (typeTab.value != "b2c") return;
     switch (status) {
       case "assigned":
         await fetchAssigned();
