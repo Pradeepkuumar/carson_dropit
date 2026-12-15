@@ -147,9 +147,12 @@ class AppBottomNav extends StatelessWidget {
       );
     }
 
-    return controller == null
-        ? buildBar(false)
-        : Obx(() => buildBar(controller.isAnyActiveOrder.value));
+    return SafeArea(
+      top: false,
+      child: controller == null
+          ? buildBar(false)
+          : Obx(() => buildBar(controller.isAnyActiveOrder.value)),
+    );
   }
 
   Widget _navItem(
