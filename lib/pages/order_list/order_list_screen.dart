@@ -20,6 +20,7 @@ class OrderListScreen extends GetView<OrderListController> {
     "b2c": AppColors.primaryThemeColor,
     "c2c": AppColors.blue,
     "whatsapp": Color(0xFF0BA30B),
+
   };
 
   Color get _typeAccent => _typeAccents[controller.typeTab.value]!;
@@ -29,6 +30,7 @@ class OrderListScreen extends GetView<OrderListController> {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light
           .copyWith(statusBarColor: AppColors.backgroundColorMain),
+
       child: Scaffold(
         backgroundColor: Get.isDarkMode ? AppColors.black : AppColors.greyColor1,
         bottomNavigationBar: const AppBottomNav(currentIndex: 1),
