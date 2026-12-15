@@ -200,9 +200,12 @@ class OrderListController extends GetxController
             .map((c) => c.toLowerCase())
             .where(_knownChannels.contains)
             .toList();
+        print(channels);
         if (channels.isNotEmpty) {
           allowedChannels.value = channels;
+          print( allowedChannels);
           if (!channels.contains(typeTab.value)) {
+            print(channels.first);
             typeTab.value = channels.first;
           }
         }
