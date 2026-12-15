@@ -72,11 +72,11 @@ class OrderListScreen extends GetView<OrderListController> {
     return RefreshIndicator(
       onRefresh: () => controller.refreshTab(status),
       child: Obx(() {
-        if (controller.typeTab.value != "b2c") {
-          return _emptyState(
-            "${controller.typeTab.value == "c2c" ? "C2C" : "WhatsApp"} orders aren't available on this screen yet.",
-          );
-        }
+        // if (controller.typeTab.value != "b2c") {
+        //   return _emptyState(
+        //     "${controller.typeTab.value == "c2c" ? "C2C" : "WhatsApp"} orders aren't available on this screen yet.",
+        //   );
+        // }
         final orders = controller.ordersFor(status);
         // Full-page spinner only for the first load; on pull-to-refresh the
         // existing list stays visible under the RefreshIndicator's spinner.
