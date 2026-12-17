@@ -18,10 +18,11 @@ class ApiServices extends GetConnect {
   final String acceptEncoding = 'gzip, deflate';
   final String accept = '*/*';
   final String noCache = 'no-cache';
-  File? file; 
-  final String devBaseUrl = "https://dev.drop-it.qa/api/v1/";
+  File? file;
+  //final String devBaseUrl = "https://hyperace.summerhilltechnologies.com/api/v1/";
+  //final String devBaseUrl = "https://dev.drop-it.qa/api/v1/";
   // final String liveBaseUrl = "https://dev.drop-it.qa/api/v1/";
-  //final String liveBaseUrl = "https://drop-it.qa/api/v1/";
+  final String liveBaseUrl = "https://drop-it.qa/api/v1/";
 
 
   ApiServices() {
@@ -29,10 +30,10 @@ class ApiServices extends GetConnect {
     maxAuthRetries = 3;
 
     if (kDebugMode) {
-      baseUrl = devBaseUrl;
+      baseUrl = liveBaseUrl;
     } else if (kReleaseMode) {
       //baseUrl = devBaseUrl;
-      baseUrl = devBaseUrl;
+      baseUrl = liveBaseUrl;
     }
 
     httpClient.addAuthenticator((Request<dynamic> request) async {
@@ -287,9 +288,9 @@ class ApiServices extends GetConnect {
 
       final dio = Dio();
       if (kDebugMode) {
-        baseUrl = devBaseUrl;
+        baseUrl = liveBaseUrl;
       } else if (kReleaseMode) {
-        baseUrl = devBaseUrl;
+        baseUrl = liveBaseUrl;
       }
 
       (dio.httpClientAdapter as IOHttpClientAdapter).createHttpClient = () {
