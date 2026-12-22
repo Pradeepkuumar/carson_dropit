@@ -1,6 +1,7 @@
 import 'package:carson_zyppy/firebase_notifications/firebase_notifiction_controller.dart';
 import 'package:carson_zyppy/global/consts.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import '../../core/network/base_api_response.dart';
 import '../../global/global.dart';
@@ -77,7 +78,16 @@ class AuthController extends GetxController {
         apiKeys.feCode: feCode.text.trim(),
         apiKeys.password: password.text,
         apiKeys.deviceToken: token,
+        apiKeys.appType: 'driver',
       };
+      if (kDebugMode) {
+        final debugBody = Map<String, dynamic>.from(model)
+          ..[apiKeys.password] = '<redacted>'
+          ..[apiKeys.deviceToken] = '<redacted>'
+          ..[apiKeys.appType] = '<redacted>'
+        ;
+        debugPrint('Login request body: $debugBody');
+      }
 
       final response = await apiProvider
           .postRequest(apiEndPoints.login, model)
@@ -88,6 +98,11 @@ class AuthController extends GetxController {
       final result = BaseApiResponse.fromJson(response);
       if (result.status_code == 200) {
         userData = UserData.fromJson(result.data);
+        if ((userData.roleId ?? 0) != 4) {
+          utils.closeLoadingDialog();
+          utils.errorDialog("Please Login using driver credentials");
+          return false;
+        }
         box.write(apiKeys.apiToken, userData.apiToken);
         box.write(apiKeys.feCode, userData.code);
         box.write('fcm_registered_token', token);

@@ -18,10 +18,12 @@ class ApiServices extends GetConnect {
   final String acceptEncoding = 'gzip, deflate';
   final String accept = '*/*';
   final String noCache = 'no-cache';
-  File? file; 
+  File? file;
+  //final String devBaseUrl = "https://hyperace.summerhilltechnologies.com/api/v1/";
   final String devBaseUrl = "https://dev.drop-it.qa/api/v1/";
   // final String liveBaseUrl = "https://dev.drop-it.qa/api/v1/";
   //final String liveBaseUrl = "https://drop-it.qa/api/v1/";
+ // final String liveBaseUrl = "https://zyppy.qa/api/v1/";
 
 
   ApiServices() {
@@ -31,7 +33,6 @@ class ApiServices extends GetConnect {
     if (kDebugMode) {
       baseUrl = devBaseUrl;
     } else if (kReleaseMode) {
-      //baseUrl = devBaseUrl;
       baseUrl = devBaseUrl;
     }
 
