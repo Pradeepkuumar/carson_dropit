@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:get/get.dart';
 import 'dart:io';
+import 'notification_debug_logger.dart';
 import '../global/global.dart';
 import '../pages/dashboard/controller/rider_dashboard_controller.dart';
 
@@ -78,9 +79,6 @@ class FirebaseMessagingController extends GetxController {
     if (_foregroundMessageSubscription != null) return;
     _foregroundMessageSubscription = FirebaseMessaging.onMessage.listen(
       (RemoteMessage message) {
-        debugPrint(
-          '[FCM_LIFECYCLE] Foreground message received: id=${message.messageId}; type=${message.data['type']}',
-        );
         _handleIncomingMessage(message, source: 'foreground');
       },
       onError: (Object error, StackTrace stackTrace) {
@@ -99,9 +97,7 @@ class FirebaseMessagingController extends GetxController {
         message.notification?.title ?? data['title'] ?? 'Notification';
     final body = message.notification?.body ?? data['body'] ?? '';
     final type = data['type'] ?? '';
-    debugPrint(
-      '[FCM_LIFECYCLE] Message details: source=$source; notificationPayload=${message.notification != null}; dataKeys=${data.keys.toList()}; titlePresent=${title.isNotEmpty}; bodyPresent=${body.isNotEmpty}',
-    );
+    NotificationDebugLogger.logReceived(message, source: source);
 
     _markNotificationEvent(source: source, type: type);
     // A cancellation isn't a new assigned order - only refresh.
