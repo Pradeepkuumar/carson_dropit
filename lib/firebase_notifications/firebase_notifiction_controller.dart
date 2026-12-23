@@ -5,6 +5,10 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:get/get.dart';
 import 'dart:io';
+<<<<<<< HEAD
+=======
+import 'incoming_order_manager.dart';
+>>>>>>> 97cb776 ("notification popup module")
 import 'notification_debug_logger.dart';
 import '../global/global.dart';
 import '../pages/dashboard/controller/rider_dashboard_controller.dart';
@@ -98,6 +102,10 @@ class FirebaseMessagingController extends GetxController {
     final body = message.notification?.body ?? data['body'] ?? '';
     final type = data['type'] ?? '';
     NotificationDebugLogger.logReceived(message, source: source);
+<<<<<<< HEAD
+=======
+    unawaited(IncomingOrderManager.instance.handleMessage(message));
+>>>>>>> 97cb776 ("notification popup module")
 
     _markNotificationEvent(source: source, type: type);
     // A cancellation isn't a new assigned order - only refresh.

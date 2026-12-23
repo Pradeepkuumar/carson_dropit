@@ -48,6 +48,7 @@ class _RiderDashboardState extends State<RiderDashboard>
       if (!mounted ||
           WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
           !controller.isAttendanceMarked.value ||
+          controller.isLoading.value ||
           (controller.dashboardRouteName != null &&
               Get.currentRoute != controller.dashboardRouteName)) {
         return;
@@ -882,6 +883,8 @@ class _RiderDashboardState extends State<RiderDashboard>
     final isTablet = !context.isPhone;
     return Obx(() {
       final orders = controller.availableOrders;
+      final isLoading = controller.isAvailableOrdersLoading.value;
+      final error = controller.availableOrdersError.value;
       final hasOrders = orders.isNotEmpty;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -946,7 +949,16 @@ class _RiderDashboardState extends State<RiderDashboard>
             ],
           ),
           SizedBox(height: isTablet ? 14.h : 10.h),
-          if (!hasOrders)
+          if (isLoading)
+            _sectionLoadingCard(context, "Loading new requests...")
+          else if (!hasOrders && error != null)
+            _sectionErrorCard(
+              context,
+              title: "Couldn't load new requests",
+              message: error,
+              onRetry: () => controller.fetchAvailableOrders(showLoader: true),
+            )
+          else if (!hasOrders)
             _newRequestsPlaceholder(context)
           else if (isTablet)
             _newRequestsTabletRow(context, orders)
@@ -1199,6 +1211,8 @@ class _RiderDashboardState extends State<RiderDashboard>
     final isTablet = !context.isPhone;
     return Obx(() {
       final orders = controller.upcomingOrders;
+      final isLoading = controller.isUpcomingOrdersLoading.value;
+      final error = controller.upcomingOrdersError.value;
       final hasOrders = orders.isNotEmpty;
 
       return Column(
@@ -1238,7 +1252,16 @@ class _RiderDashboardState extends State<RiderDashboard>
             ],
           ),
           SizedBox(height: isTablet ? 14.h : 10.h),
-          if (!hasOrders)
+          if (isLoading)
+            _sectionLoadingCard(context, "Loading upcoming orders...")
+          else if (!hasOrders && error != null)
+            _sectionErrorCard(
+              context,
+              title: "Couldn't load upcoming orders",
+              message: error,
+              onRetry: () => controller.getNextDelivery(showLoader: true),
+            )
+          else if (!hasOrders)
             _upcomingOrdersPlaceholder(context)
           else
             Column(
@@ -1252,6 +1275,114 @@ class _RiderDashboardState extends State<RiderDashboard>
         ],
       );
     });
+  }
+
+  Widget _sectionLoadingCard(BuildContext context, String message) {
+    final isDark = controller.isDarkMode.value;
+    final isTablet = !context.isPhone;
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.symmetric(
+        horizontal: 20.w,
+        vertical: isTablet ? 32.h : 28.h,
+      ),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.backgroundColorLight : Colors.white,
+        borderRadius: BorderRadius.circular(16.r),
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withOpacity(0.06)
+              : const Color(0xFFE0E0E0),
+          width: 1.5,
+        ),
+      ),
+      child: Column(
+        children: [
+          SizedBox(
+            width: 28.w,
+            height: 28.w,
+            child: const CircularProgressIndicator(
+              strokeWidth: 2.5,
+              color: AppColors.primaryThemeColor,
+            ),
+          ),
+          SizedBox(height: 12.h),
+          utils.tvCustom(message, AppColors.greyColor4, 12),
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionErrorCard(
+    BuildContext context, {
+    required String title,
+    required String message,
+    required VoidCallback onRetry,
+  }) {
+    final isDark = controller.isDarkMode.value;
+    final isTablet = !context.isPhone;
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.symmetric(
+        horizontal: 20.w,
+        vertical: isTablet ? 32.h : 24.h,
+      ),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.backgroundColorLight : Colors.white,
+        borderRadius: BorderRadius.circular(16.r),
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withOpacity(0.06)
+              : const Color(0xFFE0E0E0),
+          width: 1.5,
+        ),
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 46.r,
+            height: 46.r,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: isDark
+                  ? AppColors.red
+                  : AppColors.red.withOpacity(0.12),
+            ),
+            child: Icon(
+              Icons.error_outline,
+              size: 22.sp,
+              color: isDark ? AppColors.white : AppColors.red,
+            ),
+          ),
+          SizedBox(height: 12.h),
+          utils.tvCustom(title, AppColors.black, 13.5),
+          SizedBox(height: 4.h),
+          utils.tvCustom(
+            message,
+            AppColors.greyColor4,
+            11.5,
+            maxLines: 3,
+          ),
+          SizedBox(height: 14.h),
+          ElevatedButton.icon(
+            onPressed: onRetry,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primaryThemeColor,
+              elevation: 0,
+              padding: EdgeInsets.symmetric(
+                horizontal: 20.w,
+                vertical: 10.h,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10.r),
+              ),
+            ),
+            icon: Icon(Icons.refresh, color: AppColors.white, size: 16.sp),
+            label: utils.tvCustom("Retry", AppColors.white, 12.5),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _upcomingOrdersPlaceholder(BuildContext context) {

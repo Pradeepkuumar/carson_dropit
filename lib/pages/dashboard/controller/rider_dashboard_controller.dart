@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:math';
 import 'package:carson_zyppy/firebase_notifications/firebase_notifiction_controller.dart';
+import 'package:carson_zyppy/firebase_notifications/incoming_order_manager.dart';
 import 'package:carson_zyppy/local_db/entity/UserData.dart';
 import 'package:carson_zyppy/pages/dashboard/models/dashboard_data.dart';
 import 'package:carson_zyppy/pages/my_orders/orders/models/orders_model.dart';
@@ -24,6 +25,12 @@ import '../../../global/order_delivered_dialog.dart';
 
 class RiderDashboardController extends GetxController {
   var isLoading = true.obs;
+  var isDashboardStatsLoading = true.obs;
+  var isAvailableOrdersLoading = true.obs;
+  var isUpcomingOrdersLoading = true.obs;
+  var dashboardStatsError = RxnString();
+  var availableOrdersError = RxnString();
+  var upcomingOrdersError = RxnString();
   var showSplashScreen = true.obs;
   var userData = UserData();
   var firebaseToken = "";
@@ -412,6 +419,10 @@ class RiderDashboardController extends GetxController {
             _locationLog('auto', 'Dashboard initialization error: $e\n$stackTrace');
           } finally {
             _initialLoadDone = true;
+            isLoading.value = false;
+            isDashboardStatsLoading.value = false;
+            isAvailableOrdersLoading.value = false;
+            isUpcomingOrdersLoading.value = false;
             final pendingRevision =
                 firebaseMessagingController.notificationRevision.value;
             if (pendingRevision > _handledNotificationRevision) {
@@ -421,9 +432,17 @@ class RiderDashboardController extends GetxController {
           }
         });
       } else {
+        isLoading.value = false;
+        isDashboardStatsLoading.value = false;
+        isAvailableOrdersLoading.value = false;
+        isUpcomingOrdersLoading.value = false;
         _locationLog('auto', 'No persisted login user found; skipping automatic location sync');
       }
     } catch (e) {
+      isLoading.value = false;
+      isDashboardStatsLoading.value = false;
+      isAvailableOrdersLoading.value = false;
+      isUpcomingOrdersLoading.value = false;
       _locationLog('auto', 'Stored user lookup failed: $e');
       // utils.errorSnackBar("Exception", e.toString());
     }
@@ -491,6 +510,7 @@ class RiderDashboardController extends GetxController {
       var result = BaseApiResponse.fromJson(response);
       if (result.status_code == 200) {
         utils.closeLoadingDialog();
+        IncomingOrderManager.instance.clear();
         update();
         return true;
       } else {
@@ -543,7 +563,17 @@ class RiderDashboardController extends GetxController {
     }
   }
 
-  Future<bool> getDashBoardData() async {
+  String _extractErrorMessage(String? apiMessage, String fallback) {
+    final message = apiMessage?.trim();
+    return (message != null && message.isNotEmpty) ? message : fallback;
+  }
+
+  Future<bool> getDashBoardData({bool showLoader = false}) async {
+    final shouldShowLoader = showLoader || isDashboardStatsLoading.value;
+    if (shouldShowLoader) {
+      isDashboardStatsLoading.value = true;
+      dashboardStatsError.value = null;
+    }
     try {
       Map<String, dynamic> model = {apiKeys.feCode: userData.code};
       var response = await apiProvider.getRequestWithQueryParams(
@@ -551,7 +581,7 @@ class RiderDashboardController extends GetxController {
         model,
       );
       var result = BaseApiResponse.fromJson(response);
-      if (result.status_code == 200) {
+      if (result.status_code == 200 && result.data != null) {
         dashBoardData.value = DashBoardData.fromJson(result.data);
         if (dashBoardData.value.allOrdersCount?.aSSIGNED != 0 ||
             dashBoardData.value.allOrdersCount?.pICKED != 0 ||
@@ -561,14 +591,24 @@ class RiderDashboardController extends GetxController {
         } else {
           isAnyActiveOrder.value = false;
         }
+        dashboardStatsError.value = null;
         update();
         return true;
       } else {
+        dashboardStatsError.value = _extractErrorMessage(
+          result.message,
+          "Couldn't load today's orders.",
+        );
         update();
         return false;
       }
     } catch (e) {
+      dashboardStatsError.value = "Couldn't load today's orders. Please try again.";
       return false;
+    } finally {
+      if (shouldShowLoader) {
+        isDashboardStatsLoading.value = false;
+      }
     }
   }
 
@@ -596,7 +636,12 @@ class RiderDashboardController extends GetxController {
     }
   }
 
-  Future<bool> getNextDelivery() async {
+  Future<bool> getNextDelivery({bool showLoader = false}) async {
+    final shouldShowLoader = showLoader || isUpcomingOrdersLoading.value;
+    if (shouldShowLoader) {
+      isUpcomingOrdersLoading.value = true;
+      upcomingOrdersError.value = null;
+    }
     try {
       Map<String, dynamic> model = {
         apiKeys.feCode: userData.code,
@@ -608,23 +653,35 @@ class RiderDashboardController extends GetxController {
         model,
       );
       var result = BaseApiResponse.fromJson(response);
-      if (result.status_code == 200 && result.data != null) {
-        List<OrdersData> orders = (result.data as List)
-            .map((json) => OrdersData.fromJson(json as Map<String, dynamic>))
-            .toList();
+      if (result.status_code == 200) {
+        List<OrdersData> orders = result.data is List
+            ? (result.data as List)
+                .map((json) => OrdersData.fromJson(json as Map<String, dynamic>))
+                .toList()
+            : <OrdersData>[];
         // orders.sort((a, b) =>
         //     remainingSecondsFor(a).compareTo(remainingSecondsFor(b)));
         nextDelivery.value = orders.isNotEmpty ? orders.first : null;
         upcomingOrders.value = orders.take(5).toList();
         _assignedOrders = orders;
+        upcomingOrdersError.value = null;
         return true;
       } else {
         nextDelivery.value = null;
         upcomingOrders.value = [];
+        upcomingOrdersError.value = _extractErrorMessage(
+          result.message,
+          "Couldn't load upcoming orders.",
+        );
         return false;
       }
     } catch (e) {
+      upcomingOrdersError.value = "Couldn't load upcoming orders. Please try again.";
       return false;
+    } finally {
+      if (shouldShowLoader) {
+        isUpcomingOrdersLoading.value = false;
+      }
     }
   }
 
@@ -947,7 +1004,15 @@ class RiderDashboardController extends GetxController {
   // OrderListController.fetchAvailable() makes, kept separate so the
   // dashboard doesn't depend on that controller being registered.
   // ---------------------------------------------------------------------
-  Future<void> fetchAvailableOrders({String source = 'manual'}) async {
+  Future<void> fetchAvailableOrders({
+    String source = 'manual',
+    bool showLoader = false,
+  }) async {
+    final shouldShowLoader = showLoader || isAvailableOrdersLoading.value;
+    if (shouldShowLoader) {
+      isAvailableOrdersLoading.value = true;
+      availableOrdersError.value = null;
+    }
     _locationLog(source, 'Available orders fetch started');
     try {
       final location =
@@ -964,6 +1029,7 @@ class RiderDashboardController extends GetxController {
       // The API rejects a request without latitude/longitude.
       if (latitude == null || longitude == null) {
         availableOrders.value = [];
+        availableOrdersError.value = null;
         return;
       }
       Map<String, dynamic> model = {
@@ -976,19 +1042,26 @@ class RiderDashboardController extends GetxController {
         model,
       );
       var result = BaseApiResponse.fromJson(response);
-      if (result.status_code == 200 && result.data != null) {
-        availableOrders.value = (result.data as List)
-            .map((json) => OrdersData.fromJson(json as Map<String, dynamic>))
-            .where((order) =>
-        order.is_assigned_to_other != true &&
-            order.is_accepted_by_other != true)
-            .toList();
+      if (result.status_code == 200) {
+        availableOrders.value = result.data is List
+            ? (result.data as List)
+                .map((json) => OrdersData.fromJson(json as Map<String, dynamic>))
+                .where((order) =>
+                    order.is_assigned_to_other != true &&
+                    order.is_accepted_by_other != true)
+                .toList()
+            : <OrdersData>[];
+        availableOrdersError.value = null;
         _locationLog(
           source,
           'Available orders API succeeded: status=${result.status_code}; visibleOrders=${availableOrders.length}',
         );
       } else {
         availableOrders.value = [];
+        availableOrdersError.value = _extractErrorMessage(
+          result.message,
+          "Couldn't load new requests.",
+        );
         _locationLog(
           source,
           'Available orders API failed: status=${result.status_code}; visibleOrders=0',
@@ -996,7 +1069,13 @@ class RiderDashboardController extends GetxController {
       }
     } catch (e, stackTrace) {
       availableOrders.value = [];
+      availableOrdersError.value =
+          "Couldn't load new requests. Please try again.";
       _locationLog(source, 'Available orders fetch error: $e\n$stackTrace');
+    } finally {
+      if (shouldShowLoader) {
+        isAvailableOrdersLoading.value = false;
+      }
     }
   }
 

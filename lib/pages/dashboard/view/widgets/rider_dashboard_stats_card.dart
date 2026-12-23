@@ -38,6 +38,8 @@ class RiderDashboardStatsCard extends StatelessWidget {
               (wa.todayOrdersCount?.dELIVERED ?? 0);
 
       final isDark = controller.isDarkMode.value;
+      final isLoading = controller.isDashboardStatsLoading.value;
+      final error = controller.dashboardStatsError.value;
       final cardBg = isDark ? AppColors.backgroundColorLight : Colors.white;
 
       return Container(
@@ -66,58 +68,107 @@ class RiderDashboardStatsCard extends StatelessWidget {
                   15,
                   textAlignment: TextAlign.left,
                 ),
-                utils.tvCustom(
-                  "${todayAssigned + todayPicked + todayOfd + todayDelivered} total",
-                  AppColors.greyColor4,
-                  11,
-                  textAlignment: TextAlign.left,
-                ),
+                if (!isLoading &&
+                    (error == null || b2c.todayOrdersCount != null))
+                  utils.tvCustom(
+                    "${todayAssigned + todayPicked + todayOfd + todayDelivered} total",
+                    AppColors.greyColor4,
+                    11,
+                    textAlignment: TextAlign.left,
+                  ),
               ],
             ),
             SizedBox(height: isTablet ? 16.h : 14.h),
-            Row(
-              children: [
-                Expanded(
-                  child: _statTile(
-                    context,
-                    Icons.assignment_outlined,
-                    AppColors.primaryThemeColor,
-                    todayAssigned,
-                    "Assigned",
+            if (isLoading)
+              Padding(
+                padding: EdgeInsets.symmetric(vertical: isTablet ? 22.h : 16.h),
+                child: Center(
+                  child: SizedBox(
+                    width: 24.w,
+                    height: 24.w,
+                    child: const CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: AppColors.primaryThemeColor,
+                    ),
                   ),
                 ),
-                SizedBox(width: isTablet ? 14.w : 8.w),
-                Expanded(
-                  child: _statTile(
-                    context,
-                    Icons.shopping_bag_outlined,
-                    isDark ? AppColors.blueLight : AppColors.blue,
-                    todayPicked,
-                    "Picked",
-                  ),
+              )
+            else if (error != null && b2c.todayOrdersCount == null)
+              Padding(
+                padding: EdgeInsets.symmetric(vertical: isTablet ? 12.h : 8.h),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.error_outline,
+                      color: isDark ? AppColors.white : AppColors.red,
+                      size: 18.sp,
+                    ),
+                    SizedBox(width: 8.w),
+                    Expanded(
+                      child: utils.tvCustom(
+                        error,
+                        AppColors.greyColor4,
+                        11.5,
+                        textAlignment: TextAlign.left,
+                        maxLines: 2,
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () =>
+                          controller.getDashBoardData(showLoader: true),
+                      child: utils.tvCustom(
+                        "Retry",
+                        AppColors.primaryThemeColor,
+                        12,
+                      ),
+                    ),
+                  ],
                 ),
-                SizedBox(width: isTablet ? 14.w : 8.w),
-                Expanded(
-                  child: _statTile(
-                    context,
-                    Icons.local_shipping_outlined,
-                    isDark ? AppColors.secondryThemeColor : AppColors.amber,
-                    todayOfd,
-                    "OFD",
+              )
+            else
+              Row(
+                children: [
+                  Expanded(
+                    child: _statTile(
+                      context,
+                      Icons.assignment_outlined,
+                      AppColors.primaryThemeColor,
+                      todayAssigned,
+                      "Assigned",
+                    ),
                   ),
-                ),
-                SizedBox(width: isTablet ? 14.w : 8.w),
-                Expanded(
-                  child: _statTile(
-                    context,
-                    Icons.check_circle_outline,
-                    isDark ? AppColors.green : AppColors.greenLight,
-                    todayDelivered,
-                    "Delivered",
+                  SizedBox(width: isTablet ? 14.w : 8.w),
+                  Expanded(
+                    child: _statTile(
+                      context,
+                      Icons.shopping_bag_outlined,
+                      isDark ? AppColors.blueLight : AppColors.blue,
+                      todayPicked,
+                      "Picked",
+                    ),
                   ),
-                ),
-              ],
-            ),
+                  SizedBox(width: isTablet ? 14.w : 8.w),
+                  Expanded(
+                    child: _statTile(
+                      context,
+                      Icons.local_shipping_outlined,
+                      isDark ? AppColors.secondryThemeColor : AppColors.amber,
+                      todayOfd,
+                      "OFD",
+                    ),
+                  ),
+                  SizedBox(width: isTablet ? 14.w : 8.w),
+                  Expanded(
+                    child: _statTile(
+                      context,
+                      Icons.check_circle_outline,
+                      isDark ? AppColors.green : AppColors.greenLight,
+                      todayDelivered,
+                      "Delivered",
+                    ),
+                  ),
+                ],
+              ),
           ],
         ),
       );
