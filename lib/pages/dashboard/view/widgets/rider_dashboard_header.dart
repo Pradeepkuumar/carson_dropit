@@ -92,9 +92,11 @@ class RiderDashboardHeader extends StatelessWidget {
                     "Attention!",
                     "Do you want to Sign-Off this session ?",
                         () async {
+                      debugPrint('[FCM_DEBUG][UI] Rider tapped Duty OFF (Sign-Off)');
                       final isSignedOff = await controller.markAttendance(
                         false,
                       );
+                      debugPrint('[FCM_DEBUG][UI] Duty OFF result: $isSignedOff');
                       if (isSignedOff) {
                         controller.isAttendanceMarked.value = false;
                       }

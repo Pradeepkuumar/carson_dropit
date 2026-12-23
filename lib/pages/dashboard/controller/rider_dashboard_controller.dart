@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:math';
 import 'package:carson_zyppy/firebase_notifications/firebase_notifiction_controller.dart';
+import 'package:carson_zyppy/firebase_notifications/incoming_order_manager.dart';
 import 'package:carson_zyppy/local_db/entity/UserData.dart';
 import 'package:carson_zyppy/pages/dashboard/models/dashboard_data.dart';
 import 'package:carson_zyppy/pages/my_orders/orders/models/orders_model.dart';
@@ -24,6 +25,12 @@ import '../../../global/order_delivered_dialog.dart';
 
 class RiderDashboardController extends GetxController {
   var isLoading = true.obs;
+  var isDashboardStatsLoading = true.obs;
+  var isAvailableOrdersLoading = true.obs;
+  var isUpcomingOrdersLoading = true.obs;
+  var dashboardStatsError = RxnString();
+  var availableOrdersError = RxnString();
+  var upcomingOrdersError = RxnString();
   var showSplashScreen = true.obs;
   var userData = UserData();
   var firebaseToken = "";
@@ -109,6 +116,7 @@ class RiderDashboardController extends GetxController {
       'Controller onReady instance=${identityHashCode(this)}; consent=${isConsentGiven.value}; auth token available=${(box.read(apiKeys.apiToken) ?? '').toString().isNotEmpty}',
     );
     firebaseMessagingController = Get.find<FirebaseMessagingController>();
+    firebaseMessagingController.logStateSnapshot('dashboard_onReady');
     _notificationWorker = ever(
       firebaseMessagingController.notificationRevision,
           (int revision) => _queueNotificationRefresh(revision),
@@ -124,11 +132,21 @@ class RiderDashboardController extends GetxController {
         ) {
       if (data != null) _onOrderCancelledPush(data);
     });
+    debugPrint(
+      '[FCM_DEBUG][DASHBOARD] Notification workers attached '
+      '(notificationRevision=${firebaseMessagingController.notificationRevision.value}, '
+      'handled=$_handledNotificationRevision)',
+    );
     checkForUpdate();
     super.onReady();
   }
 
   void _queueNotificationRefresh(int revision) {
+    debugPrint(
+      '[FCM_DEBUG][DASHBOARD] _queueNotificationRefresh revision=$revision; '
+      'identityLoaded=$_dashboardIdentityLoaded; initialLoadDone=$_initialLoadDone; '
+      'inProgress=$_notificationRefreshInProgress',
+    );
     if (revision > _pendingNotificationRevision) {
       _pendingNotificationRevision = revision;
     }
@@ -331,12 +349,22 @@ class RiderDashboardController extends GetxController {
   }
 
   Future<void> startLocationTracking() async {
-    if (!isConsentGiven.value) return;
+    debugPrint(
+      '[FCM_DEBUG][LOCATION] startLocationTracking called: '
+      'consent=${isConsentGiven.value}; onDuty=${isAttendanceMarked.value}',
+    );
+    if (!isConsentGiven.value) {
+      debugPrint('[FCM_DEBUG][LOCATION] startLocationTracking SKIPPED (consent=false)');
+      return;
+    }
     await getCountinuesLocation();
+    debugPrint('[FCM_DEBUG][LOCATION] Continuous location listener STARTED');
   }
 
   Future<void> stopLocationTracking() async {
+    debugPrint('[FCM_DEBUG][LOCATION] stopLocationTracking called');
     await locationUtils.stopListeningToLocationUpdates();
+    debugPrint('[FCM_DEBUG][LOCATION] Continuous location listener STOPPED');
   }
 
   void checkAttendance(AttendanceModel attendance) {
@@ -412,6 +440,18 @@ class RiderDashboardController extends GetxController {
             _locationLog('auto', 'Dashboard initialization error: $e\n$stackTrace');
           } finally {
             _initialLoadDone = true;
+            isLoading.value = false;
+            isDashboardStatsLoading.value = false;
+            isAvailableOrdersLoading.value = false;
+            isUpcomingOrdersLoading.value = false;
+            debugPrint(
+              '[FCM_DEBUG][DASHBOARD] Initial load DONE: '
+              'userId=${userData.id}; code=${userData.code}; '
+              'onDuty=${isAttendanceMarked.value}; consent=${isConsentGiven.value}; '
+              'locationSynced=${isLocationSynced.value}; '
+              'userDbDeviceToken=(${FirebaseMessagingController.describeToken(userData.deviceToken)})',
+            );
+            firebaseMessagingController.logStateSnapshot('dashboard_initial_load_done');
             final pendingRevision =
                 firebaseMessagingController.notificationRevision.value;
             if (pendingRevision > _handledNotificationRevision) {
@@ -421,9 +461,17 @@ class RiderDashboardController extends GetxController {
           }
         });
       } else {
+        isLoading.value = false;
+        isDashboardStatsLoading.value = false;
+        isAvailableOrdersLoading.value = false;
+        isUpcomingOrdersLoading.value = false;
         _locationLog('auto', 'No persisted login user found; skipping automatic location sync');
       }
     } catch (e) {
+      isLoading.value = false;
+      isDashboardStatsLoading.value = false;
+      isAvailableOrdersLoading.value = false;
+      isUpcomingOrdersLoading.value = false;
       _locationLog('auto', 'Stored user lookup failed: $e');
       // utils.errorSnackBar("Exception", e.toString());
     }
@@ -484,13 +532,21 @@ class RiderDashboardController extends GetxController {
   }
 
   Future<bool> logout() async {
+    debugPrint(
+      '[FCM_DEBUG][LOGOUT] logout started: userId=${userData.id}; '
+      'registeredToken=(${FirebaseMessagingController.describeToken(box.read('fcm_registered_token')?.toString())})',
+    );
     utils.showLoadingDialog("Logging out...");
     try {
       Map<String, dynamic> model = {apiKeys.userID: userData.id};
       var response = await apiProvider.postRequest(apiEndPoints.logout, model);
       var result = BaseApiResponse.fromJson(response);
+      debugPrint(
+        '[FCM_DEBUG][LOGOUT] logout response: status_code=${result.status_code}; message=${result.message}',
+      );
       if (result.status_code == 200) {
         utils.closeLoadingDialog();
+        IncomingOrderManager.instance.clear();
         update();
         return true;
       } else {
@@ -498,7 +554,8 @@ class RiderDashboardController extends GetxController {
         update();
         return false;
       }
-    } catch (e) {
+    } catch (e, st) {
+      debugPrint('[FCM_DEBUG][LOGOUT] logout exception: $e\n$st');
       utils.closeLoadingDialog();
       return false;
     }
@@ -517,6 +574,10 @@ class RiderDashboardController extends GetxController {
       );
       var result = BaseApiResponse.fromJson(response);
       utils.closeLoadingDialog();
+      debugPrint(
+        '[FCM_DEBUG][ATTENDANCE] fetch-driver-attendance response: '
+        'status=${result.status_code}; data=${result.data}',
+      );
       _locationLog(
         'auto',
         'Attendance API response status=${result.status_code}',
@@ -543,7 +604,17 @@ class RiderDashboardController extends GetxController {
     }
   }
 
-  Future<bool> getDashBoardData() async {
+  String _extractErrorMessage(String? apiMessage, String fallback) {
+    final message = apiMessage?.trim();
+    return (message != null && message.isNotEmpty) ? message : fallback;
+  }
+
+  Future<bool> getDashBoardData({bool showLoader = false}) async {
+    final shouldShowLoader = showLoader || isDashboardStatsLoading.value;
+    if (shouldShowLoader) {
+      isDashboardStatsLoading.value = true;
+      dashboardStatsError.value = null;
+    }
     try {
       Map<String, dynamic> model = {apiKeys.feCode: userData.code};
       var response = await apiProvider.getRequestWithQueryParams(
@@ -551,7 +622,7 @@ class RiderDashboardController extends GetxController {
         model,
       );
       var result = BaseApiResponse.fromJson(response);
-      if (result.status_code == 200) {
+      if (result.status_code == 200 && result.data != null) {
         dashBoardData.value = DashBoardData.fromJson(result.data);
         if (dashBoardData.value.allOrdersCount?.aSSIGNED != 0 ||
             dashBoardData.value.allOrdersCount?.pICKED != 0 ||
@@ -561,14 +632,24 @@ class RiderDashboardController extends GetxController {
         } else {
           isAnyActiveOrder.value = false;
         }
+        dashboardStatsError.value = null;
         update();
         return true;
       } else {
+        dashboardStatsError.value = _extractErrorMessage(
+          result.message,
+          "Couldn't load today's orders.",
+        );
         update();
         return false;
       }
     } catch (e) {
+      dashboardStatsError.value = "Couldn't load today's orders. Please try again.";
       return false;
+    } finally {
+      if (shouldShowLoader) {
+        isDashboardStatsLoading.value = false;
+      }
     }
   }
 
@@ -596,7 +677,12 @@ class RiderDashboardController extends GetxController {
     }
   }
 
-  Future<bool> getNextDelivery() async {
+  Future<bool> getNextDelivery({bool showLoader = false}) async {
+    final shouldShowLoader = showLoader || isUpcomingOrdersLoading.value;
+    if (shouldShowLoader) {
+      isUpcomingOrdersLoading.value = true;
+      upcomingOrdersError.value = null;
+    }
     try {
       Map<String, dynamic> model = {
         apiKeys.feCode: userData.code,
@@ -608,23 +694,35 @@ class RiderDashboardController extends GetxController {
         model,
       );
       var result = BaseApiResponse.fromJson(response);
-      if (result.status_code == 200 && result.data != null) {
-        List<OrdersData> orders = (result.data as List)
-            .map((json) => OrdersData.fromJson(json as Map<String, dynamic>))
-            .toList();
+      if (result.status_code == 200) {
+        List<OrdersData> orders = result.data is List
+            ? (result.data as List)
+                .map((json) => OrdersData.fromJson(json as Map<String, dynamic>))
+                .toList()
+            : <OrdersData>[];
         // orders.sort((a, b) =>
         //     remainingSecondsFor(a).compareTo(remainingSecondsFor(b)));
         nextDelivery.value = orders.isNotEmpty ? orders.first : null;
         upcomingOrders.value = orders.take(5).toList();
         _assignedOrders = orders;
+        upcomingOrdersError.value = null;
         return true;
       } else {
         nextDelivery.value = null;
         upcomingOrders.value = [];
+        upcomingOrdersError.value = _extractErrorMessage(
+          result.message,
+          "Couldn't load upcoming orders.",
+        );
         return false;
       }
     } catch (e) {
+      upcomingOrdersError.value = "Couldn't load upcoming orders. Please try again.";
       return false;
+    } finally {
+      if (shouldShowLoader) {
+        isUpcomingOrdersLoading.value = false;
+      }
     }
   }
 
@@ -702,6 +800,13 @@ class RiderDashboardController extends GetxController {
       var result = BaseApiResponse.fromJson(response);
       if (result.status_code == 200) {
         userData = UserData.fromJson(result.data);
+        debugPrint(
+          '[FCM_DEBUG][PROFILE] get-profile-details response: '
+          'id=${userData.id}; code=${userData.code}; isSignedIn=${userData.isSignedIn}; '
+          'serverDeviceToken=(${FirebaseMessagingController.describeToken(userData.deviceToken)}); '
+          'localFcmToken=(${FirebaseMessagingController.describeToken(firebaseMessagingController.fcm_token)}); '
+          'matchesLocal=${userData.deviceToken == firebaseMessagingController.fcm_token}',
+        );
         await userRepository.updateUser(userData);
         utils.closeLoadingDialog();
         update();
@@ -718,8 +823,15 @@ class RiderDashboardController extends GetxController {
   }
 
   Future<bool> markAttendance(bool status) async {
+    debugPrint(
+      '[FCM_DEBUG][DUTY] ========== markAttendance($status) START ========== '
+      'prevOnDuty=${isAttendanceMarked.value}; userId=${userData.id}; '
+      'lat=${startLocation?.latitude}; lng=${startLocation?.longitude}',
+    );
+    firebaseMessagingController.logStateSnapshot('before_markAttendance_$status');
     if (status &&
         (startLocation?.latitude == null || startLocation?.longitude == null)) {
+      debugPrint('[FCM_DEBUG][DUTY] ABORT markAttendance(true): startLocation is null');
       utils.errorSnackBar(
         "Location not found",
         "Sync your location before signing in.",
@@ -734,11 +846,16 @@ class RiderDashboardController extends GetxController {
         apiKeys.latitude: startLocation?.latitude,
         apiKeys.longitude: startLocation?.longitude,
       };
+      debugPrint('[FCM_DEBUG][DUTY] POST ${apiEndPoints.driverCheckIn} payload=$model');
       var response = await apiProvider.postRequest(
         apiEndPoints.driverCheckIn,
         model,
       );
       var result = BaseApiResponse.fromJson(response);
+      debugPrint(
+        '[FCM_DEBUG][DUTY] POST ${apiEndPoints.driverCheckIn} response: '
+        'status=${result.status_code}; message=${result.message}; data=${result.data}',
+      );
       if (result.status_code == 200) {
         utils.closeLoadingDialog();
         workingHours.value = result.data["working_hours"].toString();
@@ -748,14 +865,21 @@ class RiderDashboardController extends GetxController {
         } else {
           await stopLocationTracking();
         }
+        firebaseMessagingController.logStateSnapshot('after_markAttendance_${status}_success');
+        debugPrint(
+          '[FCM_DEBUG][DUTY] ========== markAttendance($status) SUCCESS ========== '
+          'nowOnDuty=${isAttendanceMarked.value}; workingHours=${workingHours.value}',
+        );
         update();
         return true;
       } else {
+        debugPrint('[FCM_DEBUG][DUTY] markAttendance($status) FAILED: status=${result.status_code}');
         utils.closeLoadingDialog();
         update();
         return false;
       }
-    } catch (e) {
+    } catch (e, st) {
+      debugPrint('[FCM_DEBUG][DUTY] markAttendance($status) EXCEPTION: $e\n$st');
       utils.closeLoadingDialog();
       return false;
     }
@@ -947,7 +1071,15 @@ class RiderDashboardController extends GetxController {
   // OrderListController.fetchAvailable() makes, kept separate so the
   // dashboard doesn't depend on that controller being registered.
   // ---------------------------------------------------------------------
-  Future<void> fetchAvailableOrders({String source = 'manual'}) async {
+  Future<void> fetchAvailableOrders({
+    String source = 'manual',
+    bool showLoader = false,
+  }) async {
+    final shouldShowLoader = showLoader || isAvailableOrdersLoading.value;
+    if (shouldShowLoader) {
+      isAvailableOrdersLoading.value = true;
+      availableOrdersError.value = null;
+    }
     _locationLog(source, 'Available orders fetch started');
     try {
       final location =
@@ -964,6 +1096,7 @@ class RiderDashboardController extends GetxController {
       // The API rejects a request without latitude/longitude.
       if (latitude == null || longitude == null) {
         availableOrders.value = [];
+        availableOrdersError.value = null;
         return;
       }
       Map<String, dynamic> model = {
@@ -976,19 +1109,26 @@ class RiderDashboardController extends GetxController {
         model,
       );
       var result = BaseApiResponse.fromJson(response);
-      if (result.status_code == 200 && result.data != null) {
-        availableOrders.value = (result.data as List)
-            .map((json) => OrdersData.fromJson(json as Map<String, dynamic>))
-            .where((order) =>
-        order.is_assigned_to_other != true &&
-            order.is_accepted_by_other != true)
-            .toList();
+      if (result.status_code == 200) {
+        availableOrders.value = result.data is List
+            ? (result.data as List)
+                .map((json) => OrdersData.fromJson(json as Map<String, dynamic>))
+                .where((order) =>
+                    order.is_assigned_to_other != true &&
+                    order.is_accepted_by_other != true)
+                .toList()
+            : <OrdersData>[];
+        availableOrdersError.value = null;
         _locationLog(
           source,
           'Available orders API succeeded: status=${result.status_code}; visibleOrders=${availableOrders.length}',
         );
       } else {
         availableOrders.value = [];
+        availableOrdersError.value = _extractErrorMessage(
+          result.message,
+          "Couldn't load new requests.",
+        );
         _locationLog(
           source,
           'Available orders API failed: status=${result.status_code}; visibleOrders=0',
@@ -996,7 +1136,13 @@ class RiderDashboardController extends GetxController {
       }
     } catch (e, stackTrace) {
       availableOrders.value = [];
+      availableOrdersError.value =
+          "Couldn't load new requests. Please try again.";
       _locationLog(source, 'Available orders fetch error: $e\n$stackTrace');
+    } finally {
+      if (shouldShowLoader) {
+        isAvailableOrdersLoading.value = false;
+      }
     }
   }
 
@@ -1133,6 +1279,10 @@ class RiderDashboardController extends GetxController {
   // never reached the workers, so re-sync and announce any assigned order
   // that disappeared because it was cancelled.
   Future<void> onAppResumed() async {
+    debugPrint(
+      '[FCM_DEBUG][LIFECYCLE] Dashboard onAppResumed: onDuty=${isAttendanceMarked.value}',
+    );
+    firebaseMessagingController.logStateSnapshot('dashboard_onAppResumed');
     getDashBoardData();
     await fetchAvailableOrders(source: 'auto');
     final before = _assignedOrders;
