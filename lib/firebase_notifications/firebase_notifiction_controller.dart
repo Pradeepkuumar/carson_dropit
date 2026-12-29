@@ -6,8 +6,15 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:get/get.dart';
 import 'dart:io';
+<<<<<<< HEAD
 
 import 'incoming_order_manager.dart';
+=======
+<<<<<<< HEAD
+=======
+import 'incoming_order_manager.dart';
+>>>>>>> 97cb776 ("notification popup module")
+>>>>>>> origin/ravi_coderootz
 import 'notification_debug_logger.dart';
 import '../global/global.dart';
 import '../pages/dashboard/controller/rider_dashboard_controller.dart';
@@ -143,10 +150,17 @@ class FirebaseMessagingController extends GetxController {
         data['notificationType'] ??
         '';
     NotificationDebugLogger.logReceived(message, source: source);
+<<<<<<< HEAD
     debugPrint(
       '[INCOMING_POPUP][FCM] _handleIncomingMessage: source=$source; '
       'type=$type; messageId=${message.messageId}; dataKeys=${data.keys.toList()}',
     );
+=======
+<<<<<<< HEAD
+=======
+    unawaited(IncomingOrderManager.instance.handleMessage(message));
+>>>>>>> 97cb776 ("notification popup module")
+>>>>>>> origin/ravi_coderootz
 
     // Trigger Accept/Reject incoming order popup for foreground pushes.
     if (source == 'foreground') {

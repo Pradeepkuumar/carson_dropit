@@ -6,7 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../global/global.dart';
+<<<<<<< HEAD
 import '../pages/dashboard/controller/rider_dashboard_controller.dart';
+=======
+>>>>>>> origin/ravi_coderootz
 import 'incoming_order_bottom_sheet.dart';
 import 'order_request_model.dart';
 import 'order_request_repository.dart';
@@ -42,6 +45,7 @@ class IncomingOrderManager with WidgetsBindingObserver {
 
   Future<void> handleMessage(RemoteMessage message) async {
     initialize();
+<<<<<<< HEAD
     final type = (message.data['type'] ??
             message.data['notification_type'] ??
             message.data['notificationType'] ??
@@ -58,6 +62,9 @@ class IncomingOrderManager with WidgetsBindingObserver {
       );
       return;
     }
+=======
+    if (message.data['type']?.toString() != 'NearByOrders') return;
+>>>>>>> origin/ravi_coderootz
 
     late final OrderRequestModel request;
     try {
@@ -65,17 +72,23 @@ class IncomingOrderManager with WidgetsBindingObserver {
         message.data,
         notificationTitle: message.notification?.title,
       );
+<<<<<<< HEAD
       debugPrint(
         '[INCOMING_POPUP][MANAGER] Payload parsed OK: awbNo=${request.awbNo}; title=${request.title}',
       );
     } on FormatException catch (error) {
       debugPrint('[INCOMING_POPUP][MANAGER] IGNORED (parse error): $error');
+=======
+    } on FormatException catch (error) {
+      debugPrint('Incoming order notification ignored: $error');
+>>>>>>> origin/ravi_coderootz
       return;
     }
 
     try {
       final token = (box.read(apiKeys.apiToken) ?? '').toString();
       final user = await userRepository.getUser();
+<<<<<<< HEAD
       debugPrint(
         '[INCOMING_POPUP][MANAGER] Session check: authTokenPresent=${token.isNotEmpty}; '
         'userFound=${user != null}; feCode=${user?.code}',
@@ -87,10 +100,17 @@ class IncomingOrderManager with WidgetsBindingObserver {
     } catch (error, stackTrace) {
       debugPrint(
         '[INCOMING_POPUP][MANAGER] IGNORED (session error): $error\n$stackTrace',
+=======
+      if (token.isEmpty || user == null || (user.code ?? '').isEmpty) return;
+    } catch (error, stackTrace) {
+      debugPrint(
+        'Unable to verify incoming order session: $error\n$stackTrace',
+>>>>>>> origin/ravi_coderootz
       );
       return;
     }
 
+<<<<<<< HEAD
     if (Get.isRegistered<RiderDashboardController>()) {
       final dashboard = Get.find<RiderDashboardController>();
       debugPrint(
@@ -108,15 +128,20 @@ class IncomingOrderManager with WidgetsBindingObserver {
       );
     }
 
+=======
+>>>>>>> origin/ravi_coderootz
     _removeExpiredDuplicates();
     final dedupeKey = request.awbNo;
     if (_recentOrderRefs.containsKey(dedupeKey) ||
         _queueController?.hasOrder(dedupeKey) == true) {
+<<<<<<< HEAD
       debugPrint(
         '[INCOMING_POPUP][MANAGER] IGNORED: duplicate awbNo=$dedupeKey '
         '(recent=${_recentOrderRefs.containsKey(dedupeKey)}, '
         'inQueue=${_queueController?.hasOrder(dedupeKey) == true})',
       );
+=======
+>>>>>>> origin/ravi_coderootz
       return;
     }
     _recentOrderRefs[dedupeKey] = DateTime.now();
@@ -124,14 +149,18 @@ class IncomingOrderManager with WidgetsBindingObserver {
     final generation = _sessionGeneration;
     final resolvedRequest = _resolveDetails(request);
     _pendingOrders.addLast(_PendingOrder(generation, resolvedRequest));
+<<<<<<< HEAD
     debugPrint(
       '[INCOMING_POPUP][MANAGER] Enqueued awbNo=$dedupeKey; '
       'pendingCount=${_pendingOrders.length}',
     );
+=======
+>>>>>>> origin/ravi_coderootz
     _resolvePendingOrders();
   }
 
   Future<OrderRequestModel> _resolveDetails(OrderRequestModel request) async {
+<<<<<<< HEAD
     debugPrint(
       '[INCOMING_POPUP][MANAGER] Fetching order details for awbNo=${request.awbNo}',
     );
@@ -144,6 +173,13 @@ class IncomingOrderManager with WidgetsBindingObserver {
     } catch (error, stackTrace) {
       debugPrint(
         '[INCOMING_POPUP][MANAGER] Order details fetch failed for ${request.awbNo}: '
+=======
+    try {
+      return await _repository.fetchOrderDetails(request);
+    } catch (error, stackTrace) {
+      debugPrint(
+        'Could not load details for incoming order ${request.awbNo}: '
+>>>>>>> origin/ravi_coderootz
         '$error\n$stackTrace',
       );
       return request.withUnavailableDetails();
@@ -225,12 +261,16 @@ class IncomingOrderManager with WidgetsBindingObserver {
 
   void _showQueueIfPossible() {
     final queueController = _queueController;
+<<<<<<< HEAD
     final effectiveLifecycle =
         WidgetsBinding.instance.lifecycleState ?? _lifecycleState;
+=======
+>>>>>>> origin/ravi_coderootz
     if (_isSheetOpen ||
         _dismissedWithPendingOrders ||
         queueController == null ||
         queueController.orders.isEmpty ||
+<<<<<<< HEAD
         effectiveLifecycle != AppLifecycleState.resumed) {
       debugPrint(
         '[INCOMING_POPUP][MANAGER] _showQueueIfPossible BLOCKED: '
@@ -239,17 +279,23 @@ class IncomingOrderManager with WidgetsBindingObserver {
         'queueEmpty=${queueController?.orders.isEmpty ?? true} | '
         'lifecycle=$effectiveLifecycle',
       );
+=======
+        _lifecycleState != AppLifecycleState.resumed) {
+>>>>>>> origin/ravi_coderootz
       return;
     }
     if (Get.overlayContext == null ||
         Get.isDialogOpen == true ||
         Get.isBottomSheetOpen == true) {
+<<<<<<< HEAD
       debugPrint(
         '[INCOMING_POPUP][MANAGER] _showQueueIfPossible DEFERRED (retry in 500ms): '
         'overlayContextNull=${Get.overlayContext == null} | '
         'isDialogOpen=${Get.isDialogOpen} | isBottomSheetOpen=${Get.isBottomSheetOpen} | '
         'route=${Get.currentRoute}',
       );
+=======
+>>>>>>> origin/ravi_coderootz
       _scheduleRetry();
       return;
     }
@@ -257,10 +303,13 @@ class IncomingOrderManager with WidgetsBindingObserver {
     _retryTimer?.cancel();
     _retryTimer = null;
     _isSheetOpen = true;
+<<<<<<< HEAD
     debugPrint(
       '[INCOMING_POPUP][MANAGER] OPENING Accept/Reject bottom sheet on route=${Get.currentRoute}; '
       'queuedOrders=${queueController.orders.map((o) => o.awbNo).toList()}',
     );
+=======
+>>>>>>> origin/ravi_coderootz
     unawaited(_showQueueSheet(queueController));
   }
 
@@ -279,11 +328,16 @@ class IncomingOrderManager with WidgetsBindingObserver {
         backgroundColor: Colors.transparent,
         barrierColor: Colors.black54,
       );
+<<<<<<< HEAD
       debugPrint('[INCOMING_POPUP][MANAGER] Accept/Reject bottom sheet closed');
     } catch (error, stackTrace) {
       debugPrint(
         '[INCOMING_POPUP][MANAGER] ERROR displaying popup: $error\n$stackTrace',
       );
+=======
+    } catch (error, stackTrace) {
+      debugPrint('Unable to display incoming order popup: $error\n$stackTrace');
+>>>>>>> origin/ravi_coderootz
     } finally {
       _isSheetOpen = false;
       if (identical(_queueController, queueController)) {
