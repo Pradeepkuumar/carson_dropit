@@ -444,7 +444,7 @@ class RiderDashboardController extends GetxController {
             isDashboardStatsLoading.value = false;
             isAvailableOrdersLoading.value = false;
             isUpcomingOrdersLoading.value = false;
-<<<<<<< HEAD
+
             debugPrint(
               '[FCM_DEBUG][DASHBOARD] Initial load DONE: '
               'userId=${userData.id}; code=${userData.code}; '
@@ -453,8 +453,6 @@ class RiderDashboardController extends GetxController {
               'userDbDeviceToken=(${FirebaseMessagingController.describeToken(userData.deviceToken)})',
             );
             firebaseMessagingController.logStateSnapshot('dashboard_initial_load_done');
-=======
->>>>>>> origin/ravi_coderootz
             final pendingRevision =
                 firebaseMessagingController.notificationRevision.value;
             if (pendingRevision > _handledNotificationRevision) {
