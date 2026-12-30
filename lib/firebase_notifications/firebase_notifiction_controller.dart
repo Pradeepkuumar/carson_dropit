@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:get/get.dart';
 import 'dart:io';
+import 'incoming_order_manager.dart';
+import 'notification_debug_logger.dart';
 import '../global/global.dart';
 import '../pages/dashboard/controller/rider_dashboard_controller.dart';
 
@@ -22,15 +25,51 @@ class FirebaseMessagingController extends GetxController {
   var onNewAssignedOrder = 0.obs;
   var onOrderCancelled = Rxn<Map<String, dynamic>>();
 
+  static String describeToken(String? token) {
+    if (token == null) return 'null';
+    if (token.isEmpty) return 'empty';
+    final prefix = token.length > 12 ? token.substring(0, 12) : token;
+    final suffix = token.length > 8 ? token.substring(token.length - 8) : token;
+    return 'len=${token.length}, hash=${token.hashCode}, preview=$prefix...$suffix';
+  }
+
+  void logStateSnapshot(String stage) {
+    final storedFcm = box.read(apiKeys.fcmToken)?.toString();
+    final registeredFcm = box.read('fcm_registered_token')?.toString();
+    final authToken = (box.read(apiKeys.apiToken) ?? '').toString();
+    final feCode = (box.read(apiKeys.feCode) ?? '').toString();
+    debugPrint(
+      '[FCM_DEBUG][SNAPSHOT][$stage] '
+      'initialized=$isInitialized | '
+      'fgListener=${_foregroundMessageSubscription != null} | '
+      'openedListener=${_openedMessageSubscription != null} | '
+      'refreshListener=${_tokenRefreshSubscription != null} | '
+      'authPresent=${authToken.isNotEmpty} | '
+      'feCode=$feCode | '
+      'memToken=(${describeToken(fcm_token)}) | '
+      'boxFcmToken=(${describeToken(storedFcm)}) | '
+      'boxRegisteredToken=(${describeToken(registeredFcm)}) | '
+      'memMatchesRegistered=${fcm_token != null && fcm_token == registeredFcm} | '
+      'notifRevision=${notificationRevision.value} | '
+      'onNewNotif=${onNewNotification.value} | '
+      'onNewAssigned=${onNewAssignedOrder.value}',
+    );
+    if (kDebugMode && fcm_token != null && fcm_token!.isNotEmpty) {
+      debugPrint('[FCM_DEBUG][SNAPSHOT][$stage] FULL_FCM_TOKEN=$fcm_token');
+    }
+  }
+
   @override
   void onInit() {
     super.onInit();
+    debugPrint(
+      '[FCM_DEBUG][CONTROLLER] onInit called; isInitialized=$isInitialized; instance=${identityHashCode(this)}',
+    );
     if (!isInitialized) {
       isInitialized = true;
       fcm_token = box.read(apiKeys.fcmToken);
       debugPrint('[FCM_LIFECYCLE] Controller initialized once');
-      // Attach message/token observers before any permission prompt can pause
-      // startup. This controller is permanent for the whole app session.
+      logStateSnapshot('controller_onInit_start');
       _registerTapHandlers();
       _registerForegroundMessageListener();
       listenForTokenRefresh();
@@ -41,8 +80,9 @@ class FirebaseMessagingController extends GetxController {
 
   void _registerTapHandlers() {
     // Background -> tapped (app was alive, not on screen).
-    _openedMessageSubscription ??=
-        FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+    _openedMessageSubscription ??= FirebaseMessaging.onMessageOpenedApp.listen((
+      RemoteMessage message,
+    ) {
       debugPrint(
         '[FCM_LIFECYCLE] Notification opened from background: id=${message.messageId}; type=${message.data['type']}',
       );
@@ -64,6 +104,9 @@ class FirebaseMessagingController extends GetxController {
     FirebaseMessaging.instance.getInitialMessage().then((
       RemoteMessage? message,
     ) {
+      debugPrint(
+        '[FCM_DEBUG][TAP] getInitialMessage completed: hasMessage=${message != null}; id=${message?.messageId}',
+      );
       if (message != null) {
         debugPrint(
           '[FCM_LIFECYCLE] Initial notification opened: id=${message.messageId}; type=${message.data['type']}',
@@ -71,6 +114,8 @@ class FirebaseMessagingController extends GetxController {
         _markNotificationEvent(source: 'initial-message');
         _navigateFromNotificationData(message.data);
       }
+    }).catchError((Object e, StackTrace st) {
+      debugPrint('[FCM_DEBUG][TAP] getInitialMessage error: $e\n$st');
     });
   }
 
@@ -78,9 +123,6 @@ class FirebaseMessagingController extends GetxController {
     if (_foregroundMessageSubscription != null) return;
     _foregroundMessageSubscription = FirebaseMessaging.onMessage.listen(
       (RemoteMessage message) {
-        debugPrint(
-          '[FCM_LIFECYCLE] Foreground message received: id=${message.messageId}; type=${message.data['type']}',
-        );
         _handleIncomingMessage(message, source: 'foreground');
       },
       onError: (Object error, StackTrace stackTrace) {
@@ -90,20 +132,29 @@ class FirebaseMessagingController extends GetxController {
     debugPrint('[FCM_LIFECYCLE] Foreground listener registered');
   }
 
-  void _handleIncomingMessage(
-    RemoteMessage message, {
-    required String source,
-  }) {
+  void _handleIncomingMessage(RemoteMessage message, {required String source}) {
     final data = message.data;
     final title =
         message.notification?.title ?? data['title'] ?? 'Notification';
     final body = message.notification?.body ?? data['body'] ?? '';
-    final type = data['type'] ?? '';
+    final type = data['type'] ??
+        data['notification_type'] ??
+        data['notificationType'] ??
+        '';
+    NotificationDebugLogger.logReceived(message, source: source);
+
     debugPrint(
-      '[FCM_LIFECYCLE] Message details: source=$source; notificationPayload=${message.notification != null}; dataKeys=${data.keys.toList()}; titlePresent=${title.isNotEmpty}; bodyPresent=${body.isNotEmpty}',
+      '[INCOMING_POPUP][FCM] _handleIncomingMessage: source=$source; '
+      'type=$type; messageId=${message.messageId}; dataKeys=${data.keys.toList()}',
     );
 
-    _markNotificationEvent(source: source, type: type);
+    // Trigger Accept/Reject incoming order popup for foreground pushes.
+    if (source == 'foreground') {
+      debugPrint('[INCOMING_POPUP][FCM] Forwarding foreground message to IncomingOrderManager');
+      unawaited(IncomingOrderManager.instance.handleMessage(message));
+    }
+
+    _markNotificationEvent(source: source, type: type.toString());
     // A cancellation isn't a new assigned order - only refresh.
     if (type != 'NearByOrders' && type != 'OrderCancelled') {
       onNewAssignedOrder.value++;
@@ -137,10 +188,7 @@ class FirebaseMessagingController extends GetxController {
     );
   }
 
-  void _markNotificationEvent({
-    required String source,
-    String? type,
-  }) {
+  void _markNotificationEvent({required String source, String? type}) {
     notificationRevision.value++;
     onNewNotification.value = true;
     debugPrint(
@@ -149,7 +197,15 @@ class FirebaseMessagingController extends GetxController {
   }
 
   Future<void> _initializeFirebaseMessaging() async {
+    debugPrint('[FCM_DEBUG][INIT] _initializeFirebaseMessaging started');
     try {
+      final beforeSettings = await _firebaseMessaging.getNotificationSettings();
+      debugPrint(
+        '[FCM_DEBUG][INIT] Notification settings BEFORE requestPermission: '
+        'auth=${beforeSettings.authorizationStatus}, alert=${beforeSettings.alert}, '
+        'sound=${beforeSettings.sound}, badge=${beforeSettings.badge}',
+      );
+
       final settings = await _firebaseMessaging.requestPermission(
         alert: true,
         badge: true,
@@ -158,7 +214,8 @@ class FirebaseMessagingController extends GetxController {
         criticalAlert: true,
       );
       debugPrint(
-        '[FCM_LIFECYCLE] Permission result: authorizationStatus=${settings.authorizationStatus}',
+        '[FCM_LIFECYCLE] Permission result: authorizationStatus=${settings.authorizationStatus}; '
+        'alert=${settings.alert}; sound=${settings.sound}; badge=${settings.badge}',
       );
 
       // Foreground messages are shown by _showNotification (custom sounds) -
@@ -168,40 +225,68 @@ class FirebaseMessagingController extends GetxController {
         badge: true,
         sound: false,
       );
+      debugPrint(
+        '[FCM_DEBUG][INIT] setForegroundNotificationPresentationOptions done (alert=false, badge=true, sound=false)',
+      );
+
+      final autoInit = _firebaseMessaging.isAutoInitEnabled;
+      debugPrint('[FCM_DEBUG][INIT] isAutoInitEnabled=$autoInit');
 
       await getFCMTokenWithRetry();
-    } catch (e) {
-      print('Error initializing Firebase Messaging: $e');
+      logStateSnapshot('after_initializeFirebaseMessaging');
+    } catch (e, st) {
+      debugPrint('[FCM_DEBUG][INIT] Error initializing Firebase Messaging: $e\n$st');
     }
   }
 
   Future<void> getFCMTokenWithRetry() async {
+    debugPrint(
+      '[FCM_DEBUG][TOKEN] getFCMTokenWithRetry started; platform=${Platform.operatingSystem}; '
+      'currentMemToken=(${describeToken(fcm_token)})',
+    );
     // Keep startup/login responsive when Firebase or APNS is unavailable.
     for (var attempt = 0; attempt < 3; attempt++) {
       try {
+        debugPrint('[FCM_DEBUG][TOKEN] Attempt ${attempt + 1}/3');
         if (Platform.isIOS) {
-          final apnsToken = await _firebaseMessaging
-              .getAPNSToken()
-              .timeout(const Duration(seconds: 5));
+          final apnsToken = await _firebaseMessaging.getAPNSToken().timeout(
+            const Duration(seconds: 5),
+          );
+          debugPrint(
+            '[FCM_DEBUG][TOKEN] APNS token (attempt ${attempt + 1}): ${describeToken(apnsToken)}',
+          );
           if (apnsToken == null) {
             await Future.delayed(const Duration(seconds: 1));
             continue;
           }
         }
 
-        final token = await _firebaseMessaging
-            .getToken()
-            .timeout(const Duration(seconds: 5));
+        final token = await _firebaseMessaging.getToken().timeout(
+          const Duration(seconds: 5),
+        );
+        debugPrint(
+          '[FCM_DEBUG][TOKEN] getToken result (attempt ${attempt + 1}): ${describeToken(token)}',
+        );
         if (token != null && token.isNotEmpty) {
+          final previousMem = fcm_token;
+          final registered = box.read('fcm_registered_token')?.toString();
           fcm_token = token;
           box.write(apiKeys.fcmToken, token);
           debugPrint(
-            '[FCM_LIFECYCLE] Token retrieved: fingerprint=${token.hashCode}; local login token marker matches=${box.read('fcm_registered_token') == token}',
+            '[FCM_LIFECYCLE] Token retrieved: fingerprint=${token.hashCode}; '
+            'changedFromMem=${previousMem != token}; '
+            'local login token marker matches=${registered == token}; '
+            'token=(${describeToken(token)})',
           );
+          if (kDebugMode) {
+            debugPrint('[FCM_DEBUG][TOKEN] FULL_FCM_TOKEN=$token');
+          }
           return;
         }
-      } catch (e) {
-        print('Error getting FCM token (attempt ${attempt + 1}): $e');
+      } catch (e, st) {
+        debugPrint(
+          '[FCM_DEBUG][TOKEN] Error getting FCM token (attempt ${attempt + 1}): $e\n$st',
+        );
       }
 
       if (attempt < 2) {
@@ -209,6 +294,9 @@ class FirebaseMessagingController extends GetxController {
       }
     }
 
+    debugPrint(
+      '[FCM_DEBUG][TOKEN] All 3 attempts failed; clearing fcm_token to null (was: ${describeToken(fcm_token)})',
+    );
     fcm_token = null;
   }
 
@@ -232,10 +320,11 @@ class FirebaseMessagingController extends GetxController {
       await _notificationsPlugin.initialize(
         settings: initializationSettings,
         onDidReceiveNotificationResponse: (NotificationResponse response) {
-          print("🔔 Notification tapped: ${response.payload}");
+          debugPrint('[FCM_DEBUG][LOCAL_NOTIF] Notification tapped: ${response.payload}');
           _handleNotificationTap(response);
         },
       );
+      debugPrint('[FCM_DEBUG][LOCAL_NOTIF] Local notifications initialized');
       // Create multiple notification channels with different sounds
       await _createNotificationChannels();
 
@@ -244,12 +333,15 @@ class FirebaseMessagingController extends GetxController {
       // onDidReceiveNotificationResponse doesn't fire for that case.
       final launchDetails = await _notificationsPlugin
           .getNotificationAppLaunchDetails();
+      debugPrint(
+        '[FCM_DEBUG][LOCAL_NOTIF] Launch details: didLaunch=${launchDetails?.didNotificationLaunchApp}',
+      );
       if (launchDetails?.didNotificationLaunchApp ?? false) {
         final response = launchDetails!.notificationResponse;
         if (response != null) _handleNotificationTap(response);
       }
-    } catch (e) {
-      print('Error initializing local notifications: $e');
+    } catch (e, st) {
+      debugPrint('[FCM_DEBUG][LOCAL_NOTIF] Error initializing local notifications: $e\n$st');
     }
   }
 
@@ -324,10 +416,14 @@ class FirebaseMessagingController extends GetxController {
         );
         await androidImplementation.createNotificationChannel(defaultChannel);
 
-        print('✅ Notification channels created successfully');
+        final areNotificationsEnabled =
+            await androidImplementation.areNotificationsEnabled();
+        debugPrint(
+          '[FCM_DEBUG][LOCAL_NOTIF] Notification channels created; android areNotificationsEnabled=$areNotificationsEnabled',
+        );
       }
-    } catch (e) {
-      print('Error creating notification channels: $e');
+    } catch (e, st) {
+      debugPrint('[FCM_DEBUG][LOCAL_NOTIF] Error creating notification channels: $e\n$st');
     }
   }
 
@@ -384,11 +480,11 @@ class FirebaseMessagingController extends GetxController {
         payload: payload,
       );
 
-      print(
-        '✅ Notification shown: $title with sound: $soundName on channel: $notificationChannelId',
+      debugPrint(
+        '[FCM_DEBUG][LOCAL_NOTIF] Notification shown: title="$title", sound=$soundName, channel=$notificationChannelId',
       );
-    } catch (e) {
-      print('❌ Error showing notification: $e');
+    } catch (e, st) {
+      debugPrint('[FCM_DEBUG][LOCAL_NOTIF] Error showing notification: $e\n$st');
     }
   }
 
@@ -457,6 +553,7 @@ class FirebaseMessagingController extends GetxController {
     if (_tokenRefreshSubscription != null) return;
     _tokenRefreshSubscription = _firebaseMessaging.onTokenRefresh.listen(
       (String newToken) {
+        final previousToken = fcm_token;
         fcm_token = newToken;
         box.write(apiKeys.fcmToken, newToken);
         final registeredToken = box.read('fcm_registered_token');
@@ -465,13 +562,20 @@ class FirebaseMessagingController extends GetxController {
           box.remove('fcm_registered_token');
         }
         debugPrint(
-          '[FCM_LIFECYCLE] Token refreshed: fingerprint=${newToken.hashCode}; authenticated=${(box.read(apiKeys.apiToken) ?? '').toString().isNotEmpty}; backend registration required=$registrationRequired',
+          '[FCM_LIFECYCLE] Token refreshed: '
+          'prev=(${describeToken(previousToken)}); '
+          'new=(${describeToken(newToken)}); '
+          'authenticated=${(box.read(apiKeys.apiToken) ?? '').toString().isNotEmpty}; '
+          'backend registration required=$registrationRequired',
         );
+        if (kDebugMode) {
+          debugPrint('[FCM_DEBUG][TOKEN_REFRESH] FULL_NEW_FCM_TOKEN=$newToken');
+        }
         // This client currently has no authenticated token-update endpoint.
         // Do not call login again or persist the driver's password here.
       },
       onError: (Object error, StackTrace stackTrace) {
-        debugPrint('[FCM_LIFECYCLE] Token refresh listener error: $error');
+        debugPrint('[FCM_LIFECYCLE] Token refresh listener error: $error\n$stackTrace');
       },
     );
     debugPrint('[FCM_LIFECYCLE] Token refresh listener registered');

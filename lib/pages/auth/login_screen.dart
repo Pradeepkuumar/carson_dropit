@@ -93,7 +93,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 const SizedBox(height: 28),
                                 AuthTextField(
                                   controller: controller.feCode,
-                                  hint: "User ID",
+                                  hint: "FE CODE",
                                   icon: Icons.person_outline,
                                   textCapitalization:
                                       TextCapitalization.characters,

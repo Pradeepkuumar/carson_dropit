@@ -12,6 +12,7 @@ import 'package:get_storage/get_storage.dart';
 import 'package:carson_zyppy/app_pages/app_pages.dart';
 import 'package:carson_zyppy/core/theme/AppTheme.dart';
 import 'package:carson_zyppy/firebase_notifications/firebase_notifiction_controller.dart';
+import 'package:carson_zyppy/firebase_notifications/notification_debug_logger.dart';
 import 'package:carson_zyppy/firebase_options.dart';
 import 'package:carson_zyppy/local_db/dataBase/database.dart';
 import 'package:carson_zyppy/local_db/user_repo.dart';
@@ -27,10 +28,8 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
+  NotificationDebugLogger.logReceived(message, source: 'background');
   final data = message.data;
-  debugPrint(
-    '[FCM_LIFECYCLE] Background message received: id=${message.messageId}; type=${data['type']}',
-  );
 
   // Notification payloads are displayed by Android/iOS. Data-only pushes need
   // a local notification while the app is backgrounded or terminated.

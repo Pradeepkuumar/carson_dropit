@@ -14,5 +14,6 @@ class ApiKeys {
   final String fcmToken = "fcm_token";
   final String channel = "channel";
   final String category = "category";
+  final String appType = "app_type";
 
 }
