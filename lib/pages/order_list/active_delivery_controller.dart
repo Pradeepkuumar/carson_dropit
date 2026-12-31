@@ -116,6 +116,11 @@ class ActiveDeliveryController extends GetxController {
   static const String deliveryOtpUpdateId = 'delivery_otp';
   static const int _otpResendSeconds = 30;
   VoidCallback? onOpenDeliveryOtpSheet;
+  // Set by the screen - shows the "Your next order" dialog once
+  // loadNextOrder has put a different order on screen.
+  VoidCallback? onNextOrderReady;
+  // Set by the screen - scrolls to the delivery evidence card.
+  VoidCallback? onEvidenceMissing;
   bool isSendingOtp = false;
   bool isVerifyingOtp = false;
   String? otpError;
@@ -628,6 +633,18 @@ class ActiveDeliveryController extends GetxController {
   bool get evidenceComplete =>
       packagePhoto != null && deliveryPhoto != null && signatureFile != null;
 
+  // True (with a message, and the evidence card scrolled into view) while a
+  // photo or the signature is still missing.
+  bool blockIfEvidenceMissing() {
+    if (evidenceComplete) return false;
+    onEvidenceMissing?.call();
+    utils.errorSnackBar(
+      "Evidence required",
+      "Capture package photo, delivery photo and signature first.",
+    );
+    return true;
+  }
+
   String get primaryActionLabel {
     switch (currentStep) {
       case 1:
@@ -705,17 +722,12 @@ class ActiveDeliveryController extends GetxController {
         await _updateStatus(OFD);
         break;
       case 4:
+        // Checked before the location lookup so the rider sees it right away.
+        if (isOtpCleared && blockIfEvidenceMissing()) return;
         if (!await _isWithinUpdateRange()) return;
         // OTP first - verifying it unlocks the photos and signature.
         if (!isOtpCleared) {
           onOpenDeliveryOtpSheet?.call();
-          return;
-        }
-        if (!evidenceComplete) {
-          utils.errorSnackBar(
-            "Evidence required",
-            "Capture package photo, delivery photo and signature first.",
-          );
           return;
         }
         await _updateStatus(DELIVERED);
@@ -1128,8 +1140,12 @@ class ActiveDeliveryController extends GetxController {
     onDeliveryOtpSheetClosed();
   }
 
+  // Assigned orders left besides the one on screen.
+  int get otherAssignedCount =>
+      _allAssignedOrders.where((o) => !isCurrentOrder(o)).length;
+
   // Called from the result dialog's "Continue" after an order is delivered,
-  // undelivered or not picked: re-fetches the assigned-orders list from the
+  // undelivered, not picked or cancelled: re-fetches the assigned-orders list from the
   // API (so it reflects the server, not the list cached when the screen
   // opened) and opens the next order - a priority order first, otherwise the
   // one after the finished order in API sequence. With nothing left, shows
@@ -1182,6 +1198,7 @@ class ActiveDeliveryController extends GetxController {
     _resetPerOrderState();
     _recomputePickupSuggestions();
     update();
+    onNextOrderReady?.call();
   }
 
   // "Refresh" on the empty / all-done state - asks the API again in case a

@@ -15,6 +15,7 @@ import 'package:signature/signature.dart';
 import '../../global/app_bottom_nav.dart';
 import '../../global/consts.dart';
 import '../../global/global.dart';
+import '../../global/order_delivered_dialog.dart';
 import '../../global/value_window_strip.dart';
 import '../../core/theme/app_colors.dart';
 import '../../utils/text_style_util.dart';
@@ -51,17 +52,27 @@ class _ActiveDeliveryScreenState extends State<ActiveDeliveryScreen>
   bool _isCallInitiated = false;
   String _currentCallDuration = "00:00";
 
+  final _evidenceKey = GlobalKey();
+
+  // Waits for a sheet/dialog on top (e.g. an incoming order) to close.
+  Timer? _nextOrderRetry;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     controller.onOpenDeliveryOtpSheet = _showDeliveryOtpSheet;
+    controller.onNextOrderReady = _showNextOrderDialog;
+    controller.onEvidenceMissing = _scrollToEvidence;
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     controller.onOpenDeliveryOtpSheet = null;
+    controller.onNextOrderReady = null;
+    controller.onEvidenceMissing = null;
+    _nextOrderRetry?.cancel();
     // The map's platform view is gone; stop any map setup still in flight
     // from touching it (the native plugin crashes on a dead view).
     controller.mapViewController = null;
@@ -1091,6 +1102,47 @@ class _ActiveDeliveryScreenState extends State<ActiveDeliveryScreen>
         _AssignedFilter.deliver => !controller.isPickupStatus(o.status),
         _AssignedFilter.value => o.isValueOrder,
       };
+
+  void _scrollToEvidence() {
+    final evidenceContext = _evidenceKey.currentContext;
+    if (evidenceContext == null) return;
+    Scrollable.ensureVisible(
+      evidenceContext,
+      alignment: 0.5,
+      duration: const Duration(milliseconds: 400),
+      curve: Curves.easeInOut,
+    );
+  }
+
+  // Tells the rider the screen has moved on to a different order.
+  void _showNextOrderDialog() {
+    _nextOrderRetry?.cancel();
+    if (!mounted) return;
+    final order = controller.order;
+    if (ModalRoute.of(context)?.isCurrent != true) {
+      // Skipped when the rider has opened another page in the meantime.
+      if (Get.isBottomSheetOpen == true || Get.isDialogOpen == true) {
+        _nextOrderRetry = Timer(const Duration(milliseconds: 500), () {
+          if (identical(controller.order, order)) _showNextOrderDialog();
+        });
+      }
+      return;
+    }
+    showNextOrderDialog(
+      order: order,
+      ordersAfterThis: controller.otherAssignedCount,
+      isPickup: controller.isPickupPhase,
+      distance: controller.nextStopDistance,
+      eta: controller.nextStopEta,
+      // Paid through the link - no cash to collect.
+      isCod: controller.isCod && !controller.isPaymentCompleted,
+      amountToCollect: controller.codAmountToCollect,
+      // Only one suggestion while a priority order has to be done first.
+      onChooseAnother: controller.pickupSuggestions.length > 1
+          ? () => _openAssignedOrdersSheet(context)
+          : null,
+    );
+  }
 
   void _openAssignedOrdersSheet(BuildContext context) {
     var filter = _AssignedFilter.all;
@@ -2236,13 +2288,7 @@ class _ActiveDeliveryScreenState extends State<ActiveDeliveryScreen>
         !controller.isPaymentCompleted) {
       // Delivery proof (package photo, delivery photo, signature) comes
       // before collecting payment - with or without a payment link.
-      if (!controller.evidenceComplete) {
-        utils.errorSnackBar(
-          "Evidence required",
-          "Capture package photo, delivery photo and signature first.",
-        );
-        return;
-      }
+      if (controller.blockIfEvidenceMissing()) return;
       _showCodPaymentSheet();
       return;
     }
@@ -2892,6 +2938,7 @@ class _ActiveDeliveryScreenState extends State<ActiveDeliveryScreen>
   Widget _evidenceCard(BuildContext context, Color cardBg) {
     final locked = controller.isEvidenceLocked;
     return Container(
+      key: _evidenceKey,
       padding: EdgeInsets.all(14.w),
       decoration: BoxDecoration(
         color: cardBg,
