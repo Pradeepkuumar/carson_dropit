@@ -473,7 +473,11 @@ class OrderCardWidget extends StatelessWidget {
                       Icons.access_time,
                       color: completed
                           ? _finishedColor
-                          : (atRisk ? AppColors.red : AppColors.greyColor10),
+                          : (atRisk
+                                ? AppColors.red
+                                : (Get.isDarkMode
+                                      ? AppColors.white
+                                      : AppColors.greyColor10)),
                       size: 13.sp,
                     ),
                     SizedBox(width: 4.w),
