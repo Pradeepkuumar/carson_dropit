@@ -797,3 +797,395 @@ class _CheckmarkPainter extends CustomPainter {
   bool shouldRepaint(covariant _CheckmarkPainter oldDelegate) =>
       oldDelegate.progress != progress;
 }
+
+// Shown after a finished order's result dialog, once the next order is
+// loaded, so the rider knows the screen has moved on to a different order.
+// ordersAfterThis: how many assigned orders are left behind this one.
+void showNextOrderDialog({
+  required OrdersData order,
+  required int ordersAfterThis,
+  required bool isPickup,
+  required String distance,
+  required String eta,
+  required bool isCod,
+  required String amountToCollect,
+  VoidCallback? onChooseAnother,
+}) {
+  Get.dialog(
+    _NextOrderDialog(
+      order: order,
+      ordersAfterThis: ordersAfterThis,
+      isPickup: isPickup,
+      distance: distance,
+      eta: eta,
+      isCod: isCod,
+      amountToCollect: amountToCollect,
+      onChooseAnother: onChooseAnother,
+    ),
+    barrierDismissible: false,
+    barrierColor: Colors.black.withOpacity(0.55),
+  );
+}
+
+class _NextOrderDialog extends StatelessWidget {
+  final OrdersData order;
+  final int ordersAfterThis;
+  final bool isPickup;
+  final String distance;
+  final String eta;
+  final bool isCod;
+  final String amountToCollect;
+  final VoidCallback? onChooseAnother;
+
+  const _NextOrderDialog({
+    required this.order,
+    required this.ordersAfterThis,
+    required this.isPickup,
+    required this.distance,
+    required this.eta,
+    required this.isCod,
+    required this.amountToCollect,
+    this.onChooseAnother,
+  });
+
+  Color get _muted =>
+      Get.isDarkMode ? AppColors.greyColor2 : AppColors.greyColor5;
+
+  @override
+  Widget build(BuildContext context) {
+    final isTablet = !context.isPhone;
+    final hasTravel = distance.isNotEmpty && distance != "-";
+    final hasEta = eta.isNotEmpty && eta != "-";
+    return PopScope(
+      canPop: false,
+      child: Material(
+        type: MaterialType.transparency,
+        child: SafeArea(
+          child: Center(
+            child: Container(
+              width: isTablet ? 330.w : 335.w,
+              margin: EdgeInsets.symmetric(vertical: 16.h),
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: Get.isDarkMode ? AppColors.greyColor10 : AppColors.white,
+                borderRadius: BorderRadius.circular(20.r),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _titleBand(),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(16.w, 14.h, 16.w, 0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _firstAction(),
+                          SizedBox(height: 12.h),
+                          IntrinsicHeight(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (hasTravel) ...[
+                                  Expanded(
+                                    child: _figure(
+                                      isPickup ? "To pickup" : "To customer",
+                                      distance,
+                                      hasEta ? eta : null,
+                                      Get.isDarkMode
+                                          ? AppColors.blueLight
+                                          : AppColors.blue,
+                                    ),
+                                  ),
+                                  SizedBox(width: 10.w),
+                                ],
+                                Expanded(
+                                  child: isCod
+                                      ? _figure(
+                                          "Collect",
+                                          "QAR $amountToCollect",
+                                          "COD order",
+                                          AppColors.amber,
+                                        )
+                                      : _figure(
+                                          "Payment",
+                                          "Paid",
+                                          "Nothing to collect",
+                                          AppColors.greenLight,
+                                        ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          SizedBox(height: 10.h),
+                          _route(),
+                          if ((order.itemName ?? "").isNotEmpty) ...[
+                            SizedBox(height: 12.h),
+                            _itemRow(),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  _buttons(),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _titleBand() {
+    final timeLeft = (order.sla_time_left ?? "").trim();
+    return Container(
+      color: AppColors.primaryThemeColor,
+      padding: EdgeInsets.fromLTRB(16.w, 14.h, 16.w, 14.h),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                utils.tvCustom(
+                  "Your next order",
+                  AppColors.white,
+                  12.5,
+                  textAlignment: TextAlign.left,
+                ),
+                SizedBox(height: 2.h),
+                utils.tvCustom(
+                  "#${order.awbNo ?? order.orderRefNumber ?? '-'}",
+                  AppColors.white,
+                  19,
+                  textAlignment: TextAlign.left,
+                  maxLines: 1,
+                ),
+              ],
+            ),
+          ),
+          if (timeLeft.isNotEmpty) ...[
+            SizedBox(width: 10.w),
+            Icon(Icons.access_time, color: AppColors.white, size: 15.r),
+            SizedBox(width: 4.w),
+            utils.tvCustom(timeLeft, AppColors.white, 12.5, maxLines: 1),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // What the rider does first, plus the PRIORITY tag.
+  Widget _firstAction() {
+    return Row(
+      children: [
+        Expanded(
+          child: utils.tvCustom(
+            isPickup ? "Go to pickup" : "Deliver to customer",
+            AppColors.black,
+            16,
+            textAlignment: TextAlign.left,
+            maxLines: 1,
+          ),
+        ),
+        if (order.isPriorityOrder)
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: 7.w, vertical: 3.h),
+            decoration: BoxDecoration(
+              color: AppColors.secondryThemeColor,
+              borderRadius: BorderRadius.circular(6.r),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.bolt,
+                  color: Get.isDarkMode ? AppColors.white : AppColors.black,
+                  size: 12.r,
+                ),
+                SizedBox(width: 2.w),
+                utils.tvCustom("PRIORITY", AppColors.black, 10),
+              ],
+            ),
+          )
+        else if (ordersAfterThis > 0)
+          utils.tvCustom("$ordersAfterThis more after this", _muted, 11.5),
+      ],
+    );
+  }
+
+  Widget _figure(String label, String value, String? note, Color color) {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
+      decoration: BoxDecoration(
+        color: color.withOpacity(Get.isDarkMode ? 0.28 : 0.1),
+        borderRadius: BorderRadius.circular(14.r),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          utils.tvCustom(
+            label,
+            color,
+            11,
+            textAlignment: TextAlign.left,
+            maxLines: 1,
+          ),
+          SizedBox(height: 2.h),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: utils.tvCustom(value, AppColors.black, 19, maxLines: 1),
+          ),
+          if (note != null)
+            utils.tvCustom(
+              note,
+              _muted,
+              11,
+              textAlignment: TextAlign.left,
+              maxLines: 1,
+            ),
+        ],
+      ),
+    );
+  }
+
+  // The stop to go to now is solid; the other one is dimmed.
+  Widget _route() {
+    return Container(
+      padding: EdgeInsets.all(14.w),
+      decoration: BoxDecoration(
+        color: Get.isDarkMode
+            ? AppColors.backgroundColorMain
+            : AppColors.greyColor1,
+        borderRadius: BorderRadius.circular(14.r),
+      ),
+      child: Column(
+        children: [
+          _stop(
+            Icons.storefront,
+            Get.isDarkMode ? AppColors.green : AppColors.greenLight,
+            isPickup ? "Pickup" : "Picked up from",
+            order.merchantName,
+            order.pickupLocationName ?? order.pickupAddress,
+            active: isPickup,
+          ),
+          SizedBox(height: 12.h),
+          _stop(
+            Icons.location_on,
+            AppColors.primaryThemeColor,
+            "Drop-off",
+            order.consigneeName,
+            order.consigneeAddress,
+            active: !isPickup,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _stop(
+    IconData icon,
+    Color color,
+    String label,
+    String? name,
+    String? address, {
+    required bool active,
+  }) {
+    final hasName = (name ?? "").trim().isNotEmpty;
+    final hasAddress = (address ?? "").trim().isNotEmpty;
+    return Opacity(
+      opacity: active ? 1 : 0.6,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 20.r, color: color),
+          SizedBox(width: 12.w),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                utils.tvCustom(
+                  label,
+                  _muted,
+                  11,
+                  textAlignment: TextAlign.left,
+                  maxLines: 1,
+                ),
+                utils.tvCustom(
+                  hasName ? name : (hasAddress ? address : "Not provided"),
+                  AppColors.black,
+                  14,
+                  textAlignment: TextAlign.left,
+                  maxLines: 1,
+                ),
+                if (hasName && hasAddress)
+                  utils.tvCustom(
+                    address,
+                    _muted,
+                    11.5,
+                    textAlignment: TextAlign.left,
+                    maxLines: 2,
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _itemRow() {
+    final quantity = order.quantity ?? 1;
+    return Row(
+      children: [
+        SizedBox(width: 14.w),
+        Icon(Icons.inventory_2_outlined, size: 18.r, color: _muted),
+        SizedBox(width: 13.w),
+        Expanded(
+          child: utils.tvCustom(
+            "${order.itemName} · $quantity ${quantity == 1 ? 'item' : 'items'}",
+            _muted,
+            12.5,
+            textAlignment: TextAlign.left,
+            maxLines: 1,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buttons() {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16.w, 14.h, 16.w, 14.h),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ElevatedButton(
+            onPressed: () => Get.back(),
+            style: ElevatedButton.styleFrom(
+              minimumSize: Size.fromHeight(50.h),
+              elevation: 0,
+              backgroundColor: AppColors.primaryThemeColor,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14.r),
+              ),
+            ),
+            child: utils.tvCustom("Proceed to this order", AppColors.white, 15),
+          ),
+          if (onChooseAnother != null)
+            TextButton(
+              onPressed: () {
+                Get.back();
+                onChooseAnother!();
+              },
+              style: TextButton.styleFrom(minimumSize: Size.fromHeight(44.h)),
+              child: utils.tvCustom("Choose another order", _muted, 13),
+            ),
+        ],
+      ),
+    );
+  }
+}
