@@ -157,7 +157,11 @@ class RiderDashboardHeader extends StatelessWidget {
                     },
                     child: _buildAvatar(
                       radius: isTablet ? 22 : 18,
-                      backgroundColor: Colors.white,
+                      // tvCustom forces white text in dark mode, so the circle
+                      // turns orange there to keep the initial visible.
+                      backgroundColor: Get.isDarkMode
+                          ? AppColors.primaryThemeColor
+                          : AppColors.white,
                       fallback: utils.tvCustom(
                         controller.riderName.value.isNotEmpty
                             ? controller.riderName.value[0].toUpperCase()

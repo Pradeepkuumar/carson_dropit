@@ -21,6 +21,56 @@ class IncomingOrderQueueController extends GetxController {
   final RxInt currentIndex = 0.obs;
   final Map<String, OrderRequestController> _orderControllers = {};
 
+  /// Set by the open bottom sheet. Closes it to make way for a newer order;
+  /// returns false when it can't close right now.
+  bool Function()? closeSheet;
+
+  /// Set by the open bottom sheet. Takes a cancelled order off the sheet.
+  void Function(String awbNo)? onOrderCancelled;
+
+  final Map<String, DateTime> _addedAt = {};
+  final Set<String> _cancelledRefs = {};
+
+  bool isCancelled(String awbNo) => _cancelledRefs.contains(awbNo);
+
+  /// Drops [awbNo] after a cancellation push. An order whose response is
+  /// still being sent stays until that finishes (see the sheet's submit).
+  void cancelOrder(String awbNo) {
+    final index = indexOfOrder(awbNo);
+    if (index == -1) return;
+    _cancelledRefs.add(awbNo);
+    if (controllerFor(orders[index]).isSubmitting) return;
+    final removeFromSheet = onOrderCancelled;
+    if (removeFromSheet != null) {
+      removeFromSheet(awbNo);
+    } else {
+      removeOrder(awbNo);
+    }
+  }
+
+  /// Clears every earlier order so only [awbNo] is left. An order whose
+  /// response is still being sent stays until that finishes.
+  void keepOnly(String awbNo) {
+    for (final order in orders.toList()) {
+      if (order.awbNo != awbNo && !controllerFor(order).isSubmitting) {
+        removeOrder(order.awbNo);
+      }
+    }
+  }
+
+  /// Drops orders that have been waiting longer than [maxAge].
+  void removeOlderThan(Duration maxAge, {DateTime? now}) {
+    final cutoff = (now ?? DateTime.now()).subtract(maxAge);
+    for (final order in orders.toList()) {
+      final addedAt = _addedAt[order.awbNo];
+      if (addedAt != null &&
+          addedAt.isBefore(cutoff) &&
+          !controllerFor(order).isSubmitting) {
+        removeOrder(order.awbNo);
+      }
+    }
+  }
+
   OrderRequestModel? get currentOrder {
     if (orders.isEmpty) return null;
     final safeIndex = currentIndex.value.clamp(0, orders.length - 1);
@@ -49,6 +99,8 @@ class IncomingOrderQueueController extends GetxController {
   bool addOrder(OrderRequestModel request) {
     if (hasOrder(request.awbNo)) return false;
     orders.add(request);
+    _addedAt[request.awbNo] = DateTime.now();
+    _cancelledRefs.remove(request.awbNo);
     controllerFor(request);
     if (orders.length == 1) {
       currentIndex.value = 0;
@@ -78,6 +130,7 @@ class IncomingOrderQueueController extends GetxController {
     // Drop our reference without closing the Rx streams synchronously so any
     // exiting animation frame can finish unsubscribing cleanly.
     _orderControllers.remove(awbNo);
+    _addedAt.remove(awbNo);
     orders.removeAt(removedIndex);
 
     if (orders.isEmpty) {
@@ -95,6 +148,8 @@ class IncomingOrderQueueController extends GetxController {
 
   void clearAll() {
     _orderControllers.clear();
+    _addedAt.clear();
+    _cancelledRefs.clear();
     orders.clear();
     currentIndex.value = 0;
   }
